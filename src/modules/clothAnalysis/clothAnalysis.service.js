@@ -1134,20 +1134,23 @@ const bulkAddDressPhotos = async (userId, files = [], options = {}) => {
   }
   results.summaryMessage = summaryMessage;
 
-  // Dispatch FCM Push Notification if items were added
+  // Dispatch Centralized Dynamic FCM Push Notification if items were added
   if (results.newItemsCreated && results.newItemsCreated.length > 0) {
     try {
-      const notificationService = require('../notification/notification.service');
-      notificationService
-        .sendToUser(userId, {
-          title: 'Wardrobe Digitization Complete ',
-          body: `Successfully extracted and added ${results.newItemsCreated.length} garment(s) to ${almariLabel}.`,
-          data: {
+      const notificationDispatcher = require('../notification/dispatcher/notificationDispatcher');
+      notificationDispatcher
+        .send('AI_GARMENT_ANALYSIS_COMPLETED', {
+          userId,
+          resourceId: String(targetWardrobeId || Date.now()),
+          variables: {
+            garmentName: `${results.newItemsCreated.length} garment(s) in ${almariLabel}`,
+            itemId: String(results.newItemsCreated[0]?._id || ''),
+          },
+          customData: {
             type: 'WARDROBE_DIGITIZED',
             count: String(results.newItemsCreated.length),
             wardrobeId: String(targetWardrobeId || ''),
           },
-          type: 'WARDROBE_DIGITIZED',
         })
         .catch((err) => console.warn('[FCM Digitization Notification Warning]:', err.message));
     } catch (fcmErr) {
@@ -1421,20 +1424,23 @@ const ingestGalleryPhotos = async (userId, files = [], options = {}) => {
 
   results.summaryMessage = summaryMessage;
 
-  // Dispatch FCM Push Notification if items were added
+  // Dispatch Centralized Dynamic FCM Push Notification if items were added
   if (results.newWardrobeItemsCreated && results.newWardrobeItemsCreated.length > 0) {
     try {
-      const notificationService = require('../notification/notification.service');
-      notificationService
-        .sendToUser(userId, {
-          title: 'Gallery Ingestion Complete 📸',
-          body: `Digitized and added ${results.newWardrobeItemsCreated.length} garment(s) to ${almariLabel}.`,
-          data: {
+      const notificationDispatcher = require('../notification/dispatcher/notificationDispatcher');
+      notificationDispatcher
+        .send('AI_GARMENT_ANALYSIS_COMPLETED', {
+          userId,
+          resourceId: String(targetWardrobeId || Date.now()),
+          variables: {
+            garmentName: `${results.newWardrobeItemsCreated.length} garment(s) in ${almariLabel}`,
+            itemId: String(results.newWardrobeItemsCreated[0]?._id || ''),
+          },
+          customData: {
             type: 'WARDROBE_DIGITIZED',
             count: String(results.newWardrobeItemsCreated.length),
             wardrobeId: String(targetWardrobeId || ''),
           },
-          type: 'WARDROBE_DIGITIZED',
         })
         .catch((err) => console.warn('[FCM Ingest Notification Warning]:', err.message));
     } catch (fcmErr) {

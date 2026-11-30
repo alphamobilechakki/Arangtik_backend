@@ -506,31 +506,40 @@ class AdminOrderService {
       });
     }
 
-    // 3. Dispatch FCM Push Notification to Customer
+    // 3. Dispatch Centralized Dynamic FCM Push Notification to Customer
     try {
-      const notificationService = require('../../notification/notification.service');
-      const statusLabels = {
-        PENDING_PICKUP: 'Awaiting Pickup',
-        PICKED_UP: 'Clothes Picked Up by Vendor',
-        IN_PROCESS: 'Processing (Washing / Dry Cleaning)',
-        READY_FOR_DELIVERY: 'Ready for Delivery',
-        DELIVERED: 'Delivered Successfully',
-        CANCELLED: 'Cancelled by Admin',
-        REJECTED: 'Rejected by Vendor/Admin',
+      const notificationDispatcher = require('../../notification/dispatcher/notificationDispatcher');
+      const statusEventMap = {
+        PICKED_UP: 'ORDER_PICKED_UP',
+        IN_PROCESS: 'ORDER_PROCESSING_UPDATE',
+        READY_FOR_DELIVERY: 'ORDER_READY_FOR_DELIVERY',
+        DELIVERED: 'ORDER_DELIVERED',
+        CANCELLED: 'ORDER_CANCELLED',
       };
-      const label = statusLabels[status] || status;
+      const eventKey = statusEventMap[status] || 'ORDER_PROCESSING_UPDATE';
 
-      await notificationService
-        .sendToUser(order.userId, {
-          title: `Order Update #${order.orderNumber}`,
-          body: `Your order status is now: ${label}.`,
-          data: {
+      await notificationDispatcher
+        .send(eventKey, {
+          userId: order.userId,
+          resourceId: `${order._id.toString()}_${status}`,
+          variables: {
+            userName: order.userName || 'Customer',
+            orderNumber: order.orderNumber,
+            orderId: order._id.toString(),
+            itemCount: String(order.totalItems || 0),
+            vendorName: order.vendorName || 'Arangtik Partner',
+            stageName: status.replace(/_/g, ' '),
+            agentName: order.vendorName || 'Delivery Executive',
+            expectedTime: 'Soon',
+            cancelReason: note || 'Cancelled by Admin',
+            refundNote: '',
+          },
+          customData: {
             type: 'LAUNDRY_ORDER_STATUS',
             orderId: order._id.toString(),
             orderNumber: order.orderNumber,
             status,
           },
-          type: 'LAUNDRY_ORDER_STATUS',
         })
         .catch((err) => console.warn('[FCM Order Notification Warning]:', err.message));
     } catch (fcmErr) {

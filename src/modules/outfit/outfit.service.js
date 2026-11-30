@@ -950,15 +950,20 @@ const saveOutfit = async (userId, outfitData) => {
   if (isCollaborative) {
     User.findById(userId).select('name').lean().then(async (creator) => {
       const creatorName = creator?.name || 'A cluster member';
-      await notificationService.sendToUser(targetUserId, {
-        title: 'New Outfit Styled for You! 👗',
-        body: `${creatorName} just styled an outfit for you: "${title}". Check it out in your wardrobe!`,
-        data: {
+      const notificationDispatcher = require('../notification/dispatcher/notificationDispatcher');
+      await notificationDispatcher.send('AI_OUTFIT_SUGGESTION_READY', {
+        userId: targetUserId,
+        resourceId: String(saved._id),
+        variables: {
+          userName: creatorName,
+          occasion: title || 'Custom Look',
+          outfitId: String(saved._id),
+        },
+        customData: {
           type: 'OUTFIT_SUGGESTION',
           outfitId: String(saved._id),
           clusterId: resolvedClusterId ? String(resolvedClusterId) : '',
         },
-        type: 'OUTFIT_SUGGESTION',
       });
 
       // Phase 5: Log to FCAuditLog

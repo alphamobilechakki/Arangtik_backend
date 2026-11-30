@@ -384,23 +384,29 @@ class LaundryOrderService {
       }
     }
 
-    // 9. Dispatch FCM Push Notifications
+    // 9. Dispatch Centralized Dynamic FCM Push Notifications
     try {
-      const notificationService = require('../../notification/notification.service');
+      const notificationDispatcher = require('../../notification/dispatcher/notificationDispatcher');
 
       // A. Notify Customer
-      await notificationService
-        .sendToUser(user._id, {
-          title: `Laundry Work Order Placed #${order.orderNumber}`,
-          body: `Your work order for ${order.totalItems} garment(s) has been sent to ${order.vendorName}.`,
-          data: {
+      await notificationDispatcher
+        .send('ORDER_CREATED', {
+          userId: user._id,
+          resourceId: order._id.toString(),
+          variables: {
+            userName: order.userName || user.name || 'Customer',
+            orderNumber: order.orderNumber,
+            serviceName: order.orderCategory || 'Laundry Service',
+            totalAmount: String(order.totalAmount || 0),
+            orderId: order._id.toString(),
+          },
+          customData: {
             type: 'LAUNDRY_ORDER_NEW',
             orderId: order._id.toString(),
             orderNumber: order.orderNumber,
-            vendorName: order.vendorName,
-            totalItems: String(order.totalItems),
+            vendorName: order.vendorName || '',
+            totalItems: String(order.totalItems || 0),
           },
-          type: 'LAUNDRY_ORDER_NEW',
         })
         .catch((err) => console.warn('[FCM Customer Order Notification Warning]:', err.message));
 
@@ -417,18 +423,23 @@ class LaundryOrderService {
       }
 
       if (vendorUserTargetId && String(vendorUserTargetId) !== String(user._id)) {
-        await notificationService
-          .sendToUser(vendorUserTargetId, {
-            title: `New Laundry Work Order #${order.orderNumber}`,
-            body: `${order.userName} requested laundry service for ${order.totalItems} garment(s).`,
-            data: {
+        await notificationDispatcher
+          .send('VENDOR_NEW_ORDER_ASSIGNED', {
+            userId: vendorUserTargetId,
+            resourceId: `${order._id.toString()}_vendor`,
+            variables: {
+              orderNumber: order.orderNumber,
+              clusterName: order.clusterName || 'Customer Location',
+              pickupTime: 'As scheduled',
+              orderId: order._id.toString(),
+            },
+            customData: {
               type: 'LAUNDRY_ORDER_NEW',
               orderId: order._id.toString(),
               orderNumber: order.orderNumber,
               customerName: order.userName,
-              totalItems: String(order.totalItems),
+              totalItems: String(order.totalItems || 0),
             },
-            type: 'LAUNDRY_ORDER_NEW',
           })
           .catch((err) => console.warn('[FCM Vendor Order Notification Warning]:', err.message));
       }
@@ -733,30 +744,42 @@ class LaundryOrderService {
       console.warn('[PDF Regeneration Notice]:', pdfErr.message);
     }
 
-    // Dispatch FCM status update notification to customer
+    // Dispatch Centralized Dynamic FCM status update notification to customer
     try {
-      const notificationService = require('../../notification/notification.service');
-      const statusLabels = {
-        PENDING_PICKUP: 'Awaiting Pickup',
-        PICKED_UP: 'Clothes Picked Up by Vendor',
-        IN_PROCESS: 'Processing (Washing / Dry Cleaning)',
-        READY_FOR_DELIVERY: 'Ready for Delivery',
-        DELIVERED: 'Delivered',
-        CANCELLED: 'Cancelled',
+      const notificationDispatcher = require('../../notification/dispatcher/notificationDispatcher');
+      const statusEventMap = {
+        PICKED_UP: 'ORDER_PICKED_UP',
+        IN_PROCESS: 'ORDER_PROCESSING_UPDATE',
+        READY_FOR_DELIVERY: 'ORDER_READY_FOR_DELIVERY',
+        DELIVERED: 'ORDER_DELIVERED',
+        CANCELLED: 'ORDER_CANCELLED',
       };
-      const label = statusLabels[status] || status;
+      const eventKey = statusEventMap[status] || 'ORDER_PROCESSING_UPDATE';
 
-      await notificationService
-        .sendToUser(order.userId, {
-          title: `Laundry Order Update #${order.orderNumber}`,
-          body: `Your work order is now: ${label}.`,
-          data: {
+      const baseVars = {
+        userName: order.userName || 'Customer',
+        orderNumber: order.orderNumber,
+        orderId: order._id.toString(),
+        itemCount: String(order.totalItems || 0),
+        vendorName: order.vendorName || 'Arangtik Partner',
+        stageName: status.replace(/_/g, ' '),
+        agentName: order.vendorName || 'Delivery Executive',
+        expectedTime: 'Soon',
+        cancelReason: note || 'Cancelled',
+        refundNote: '',
+      };
+
+      await notificationDispatcher
+        .send(eventKey, {
+          userId: order.userId,
+          resourceId: `${order._id.toString()}_${status}`,
+          variables: baseVars,
+          customData: {
             type: 'LAUNDRY_ORDER_STATUS',
             orderId: order._id.toString(),
             orderNumber: order.orderNumber,
             status,
           },
-          type: 'LAUNDRY_ORDER_STATUS',
         })
         .catch((err) => console.warn('[FCM Status Notification Warning]:', err.message));
 
@@ -769,17 +792,17 @@ class LaundryOrderService {
         ),
       ];
       for (const fOwnerId of foreignOwnerIds) {
-        notificationService
-          .sendToUser(fOwnerId, {
-            title: `Shared Laundry Update #${order.orderNumber}`,
-            body: `Your garments in the shared laundry order are now: ${label}.`,
-            data: {
+        notificationDispatcher
+          .send(eventKey, {
+            userId: fOwnerId,
+            resourceId: `${order._id.toString()}_${status}`,
+            variables: baseVars,
+            customData: {
               type: 'LAUNDRY_ORDER_STATUS',
               orderId: order._id.toString(),
               orderNumber: order.orderNumber,
               status,
             },
-            type: 'LAUNDRY_ORDER_STATUS',
           })
           .catch((err) => console.warn('[FCM Foreign Owner Notification Warning]:', err.message));
       }
@@ -798,17 +821,20 @@ class LaundryOrderService {
         }
 
         if (vendorUserTargetId) {
-          await notificationService
-            .sendToUser(vendorUserTargetId, {
-              title: `Order #${order.orderNumber} Cancelled`,
-              body: `Customer ${order.userName} has cancelled their work order.${note ? ` Reason: ${note}` : ''}`,
-              data: {
+          await notificationDispatcher
+            .send('ORDER_CANCELLED_VENDOR', {
+              userId: vendorUserTargetId,
+              resourceId: `${order._id.toString()}_vendor_cancel`,
+              variables: {
+                orderNumber: order.orderNumber,
+                orderId: order._id.toString(),
+              },
+              customData: {
                 type: 'LAUNDRY_ORDER_STATUS',
                 orderId: order._id.toString(),
                 orderNumber: order.orderNumber,
                 status: 'CANCELLED',
               },
-              type: 'LAUNDRY_ORDER_STATUS',
             })
             .catch((err) => console.warn('[FCM Vendor Cancel Notification Warning]:', err.message));
         }

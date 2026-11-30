@@ -9,6 +9,12 @@ const { avatarAiQueue, enqueueAvatarJob } = require('./avatarAi/avatarAi.queue')
 const { initAvatarAiWorker } = require('./avatarAi/avatarAi.worker');
 const { aiStylistQueue, enqueueAiStylistJob } = require('./aiStylist/aiStylist.queue');
 const { initAiStylistWorker } = require('./aiStylist/aiStylist.worker');
+const {
+  notificationQueue,
+  enqueueNotificationJob,
+  enqueueBroadcastJob,
+} = require('./notification/notification.queue');
+const { initNotificationWorker } = require('./notification/notification.worker');
 
 let isInitialized = false;
 
@@ -33,6 +39,9 @@ const initQueuesAndWorkers = () => {
 
     // 5. Initialize AI Stylist Virtual Try-On Worker
     initAiStylistWorker();
+
+    // 6. Initialize Notification Worker
+    initNotificationWorker();
 
     isInitialized = true;
     console.log('⚡ [Queue Engine] Redis & BullMQ subsystem initialized successfully.');
@@ -69,4 +78,8 @@ module.exports = {
   // AI Stylist
   aiStylistQueue,
   enqueueAiStylistJob,
+  // Notifications
+  notificationQueue,
+  enqueueNotificationJob,
+  enqueueBroadcastJob,
 };

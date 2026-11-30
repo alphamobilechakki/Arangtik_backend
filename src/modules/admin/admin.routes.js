@@ -61,4 +61,8 @@ router.use('/hardware/captures', kitchenBoxCaptureRoutes);
 // ── Frequent Connect Administrative Monitoring Routes ───────
 router.use('/fc', adminFCRoutes);
 
+// ── Centralized FCM Notification Management Routes ──────────
+const adminNotificationRoutes = require('../notification/admin/adminNotification.routes');
+router.use('/notifications', adminNotificationRoutes);
+
 module.exports = router;

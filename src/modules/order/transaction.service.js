@@ -184,6 +184,33 @@ class TransactionService {
       console.warn('[PDF Regeneration Notice]:', pdfErr.message);
     }
 
+    // Dispatch Centralized Payment Notification
+    if (upperStatus === 'PAID' && order.userId) {
+      try {
+        const notificationDispatcher = require('../notification/dispatcher/notificationDispatcher');
+        notificationDispatcher
+          .send('PAYMENT_SUCCESS', {
+            userId: order.userId,
+            resourceId: `${order._id.toString()}_paid`,
+            variables: {
+              amount: String(order.totalAmount || 0),
+              orderNumber: order.orderNumber,
+              paymentMethod: actorType === 'USER' ? 'Online' : 'Confirmed',
+              transactionId: transaction?._id?.toString() || '',
+              orderId: order._id.toString(),
+            },
+            customData: {
+              orderId: order._id.toString(),
+              orderNumber: order.orderNumber,
+              paymentStatus: upperStatus,
+            },
+          })
+          .catch((err) => console.warn('[FCM Payment Notification Warning]:', err.message));
+      } catch (notifErr) {
+        console.warn('[FCM Payment Notice]:', notifErr.message);
+      }
+    }
+
     return {
       order,
       transaction,

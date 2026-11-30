@@ -119,15 +119,20 @@ const initFrequentConnectSocket = (io) => {
           // If participant is not currently connected online, dispatch FCM push
           if (!isUserOnline(participantId)) {
             const senderName = socket.user.name || 'Frequent Connect';
-            const clusterName = conversation.clusterId?.name;
-            const title = clusterName ? `${senderName} in ${clusterName}` : senderName;
-            const body = type === 'TEXT' ? content : `Sent a ${type.toLowerCase()} message`;
+            const clusterName = conversation.clusterId?.name || 'Direct';
+            const messageSnippet = type === 'TEXT' ? content : `Sent a ${type.toLowerCase()} message`;
 
-            notificationService.sendToUser(participantId, {
-              title,
-              body,
-              type: type === 'VOICE' ? 'FC_VOICE_MESSAGE' : 'FC_NEW_MESSAGE',
-              data: {
+            const notificationDispatcher = require('../notification/dispatcher/notificationDispatcher');
+            notificationDispatcher.send('FC_NEW_CHAT_MESSAGE', {
+              userId: participantId,
+              resourceId: message._id.toString(),
+              variables: {
+                senderName,
+                roomTitle: clusterName,
+                messageSnippet,
+                roomId: conversationId.toString(),
+              },
+              customData: {
                 conversationId: conversationId.toString(),
                 messageId: message._id.toString(),
                 senderId: userId,
