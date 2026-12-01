@@ -3,6 +3,10 @@ const router = express.Router();
 const aiStylistController = require('./aiStylist.controller');
 const { validateGenerateLook, validateLookIdParam } = require('./aiStylist.validation');
 const { protect } = require('../../middlewares/auth.middleware');
+const aiSuggestionRoutes = require('../aiSuggestion/aiSuggestion.routes');
+
+// AI Outfit Suggestions (multi-combination Gemini + Virtual Try-On)
+router.use('/suggestions', aiSuggestionRoutes);
 
 router.use(protect);
 

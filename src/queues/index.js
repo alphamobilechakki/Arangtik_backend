@@ -9,6 +9,8 @@ const { avatarAiQueue, enqueueAvatarJob } = require('./avatarAi/avatarAi.queue')
 const { initAvatarAiWorker } = require('./avatarAi/avatarAi.worker');
 const { aiStylistQueue, enqueueAiStylistJob } = require('./aiStylist/aiStylist.queue');
 const { initAiStylistWorker } = require('./aiStylist/aiStylist.worker');
+const { aiSuggestionQueue, enqueueAiSuggestionJob } = require('./aiSuggestion/aiSuggestion.queue');
+const { initAiSuggestionWorker } = require('./aiSuggestion/aiSuggestion.worker');
 const {
   notificationQueue,
   enqueueNotificationJob,
@@ -40,7 +42,10 @@ const initQueuesAndWorkers = () => {
     // 5. Initialize AI Stylist Virtual Try-On Worker
     initAiStylistWorker();
 
-    // 6. Initialize Notification Worker
+    // 6. Initialize AI Suggestion Virtual Try-On Worker
+    initAiSuggestionWorker();
+
+    // 7. Initialize Notification Worker
     initNotificationWorker();
 
     isInitialized = true;
@@ -78,6 +83,9 @@ module.exports = {
   // AI Stylist
   aiStylistQueue,
   enqueueAiStylistJob,
+  // AI Suggestion
+  aiSuggestionQueue,
+  enqueueAiSuggestionJob,
   // Notifications
   notificationQueue,
   enqueueNotificationJob,

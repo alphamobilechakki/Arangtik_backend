@@ -8381,3 +8381,309 @@ The Event module enables users to plan and manage personal and collaborative eve
 
 
 
+
+---
+
+## 23. AI Outfit Suggestions & Virtual Try-On (`/api/ai-stylist/suggestions`)
+
+Two-step AI outfit curation powered by **Gemini** (wardrobe + jewellery metadata) and **BullMQ + Redis + Python Virtual Try-On** (`/api/virtual-tryon`). The user's `avatarUrl` is automatically resolved from their profile (`User.avatar` or `User.referenceFace.imagePath`).
+
+> **Real-Time Socket.IO Event:** Listen on `ai-suggestion:status` (room = `userId`) for `{ suggestionId, status: "PROCESSING" | "COMPLETED" | "FAILED", generatedImageUrl?, errorMessage? }`.
+
+### 23.1. Suggest Outfit Combinations (Step 1)
+Analyzes active `WardrobeItem` and available `Jewellery` metadata with Gemini and returns 3–4 curated combinations plus slot-grouped replacement `alternatives` (`UPPER_WEAR`, `LOWER_WEAR`, `ONE_PIECE`, `OUTERWEAR`, `JEWELLERY`).
+
+- **Method / Path:** `POST /api/ai-stylist/suggestions`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Quota:** `aiOutfitSuggestions` (monthly credit)
+- **Request Body (All fields optional for 1-click default wardrobe flow):**
+```json
+{
+  "wardrobeId": "6b0978ee3acff820a32df3bc",
+  "eventType": "CASUAL_OUTING",
+  "season": "SUMMER",
+  "timeOfDay": "DAY",
+  "customPrompt": "Outdoor brunch with friends, breathable look"
+}
+```
+- **Success Response (201 Created):**
+```json
+{
+  "statusCode": 201,
+  "success": true,
+  "message": "AI outfit combinations suggested successfully",
+  "data": {
+    "suggestion": {
+      "_id": "6b0e9b88631c54f022acf57b",
+      "status": "SUGGESTED",
+      "avatarUrl": "https://api.arangtik.com/uploads/avatars/user.png",
+      "selectedCombinationIndex": 0,
+      "combinations": [
+        {
+          "title": "Crisp Summer Brunch",
+          "topWearId": { "_id": "...", "name": "White Linen Shirt" },
+          "bottomWearId": { "_id": "...", "name": "Light Blue Denim Jeans" },
+          "outerwearId": null,
+          "jewelleryIds": [{ "_id": "...", "name": "Silver Chain" }],
+          "matchScore": 94,
+          "styleNotes": "Breathable white linen paired with light blue denim for a sunny day."
+        }
+      ]
+    },
+    "alternatives": {
+      "UPPER_WEAR": [],
+      "LOWER_WEAR": [],
+      "ONE_PIECE": [],
+      "OUTERWEAR": [],
+      "JEWELLERY": []
+    }
+  }
+}
+```
+
+### 23.2. Shuffle / Refresh Combinations
+*Generates fresh, non-repeating outfit combinations for an existing `SUGGESTED` or `FAILED` suggestion in 1 tap.*
+
+- **Method / Path:** `POST /api/ai-stylist/suggestions/:id/refresh`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Quota:** `aiOutfitSuggestions` (monthly credit)
+- **Request Body:** None (`{}`)
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "AI outfit combinations refreshed successfully",
+  "data": {
+    "suggestion": {
+      "_id": "6b0e9b88631c54f022acf57b",
+      "status": "SUGGESTED",
+      "selectedCombinationIndex": 0,
+      "combinations": [
+        {
+          "title": "Smart Evening Polo",
+          "topWearId": { "_id": "6b0a9cb842eb92f29a517b4e", "name": "Navy Casual Polo" },
+          "bottomWearId": { "_id": "6b0a9cb842eb92f29a517b4c", "name": "Light Blue Denim Jeans" },
+          "outerwearId": null,
+          "jewelleryIds": [{ "_id": "6b0a9cb842eb92f29a517c01", "name": "Silver Chain" }],
+          "matchScore": 91,
+          "styleNotes": "Clean navy polo balanced with light blue denim for a relaxed look."
+        }
+      ]
+    },
+    "alternatives": {
+      "UPPER_WEAR": [],
+      "LOWER_WEAR": [],
+      "ONE_PIECE": [],
+      "OUTERWEAR": [],
+      "JEWELLERY": []
+    }
+  }
+}
+```
+
+### 23.3. Get Slot Replacement Alternatives
+*Fetches available replacement clothes and jewellery from the suggestion's wardrobe, optionally filtered by slot.*
+
+- **Method / Path:** `GET /api/ai-stylist/suggestions/:id/alternatives`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Query Parameters:** `slot` (optional: `UPPER_WEAR`, `LOWER_WEAR`, `ONE_PIECE`, `OUTERWEAR`, `JEWELLERY`)
+- **Request Body:** None
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "Replacement items fetched successfully",
+  "data": {
+    "UPPER_WEAR": [
+      {
+        "_id": "6b0a9cb842eb92f29a517b4e",
+        "name": "Navy Casual Polo",
+        "category": "UPPER_WEAR",
+        "subCategory": "Polo",
+        "color": "Navy",
+        "imageUrl": "https://api.arangtik.com/uploads/crops/top2.webp"
+      }
+    ]
+  }
+}
+```
+
+### 23.4. Select Combination or Swap Items (Step 2a)
+*Updates the chosen combination index or replaces individual clothes/jewellery prior to image generation.*
+
+- **Method / Path:** `PATCH /api/ai-stylist/suggestions/:id`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Request Body (All fields optional):**
+```json
+{
+  "combinationIndex": 0,
+  "topWearId": "6b0a9cb842eb92f29a517b4e",
+  "bottomWearId": "6b0a9cb842eb92f29a517b4c",
+  "outerwearId": null,
+  "jewelleryIds": ["6b0a9cb842eb92f29a517c01"]
+}
+```
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "Outfit selection updated successfully",
+  "data": {
+    "_id": "6b0e9b88631c54f022acf57b",
+    "status": "SUGGESTED",
+    "selectedCombinationIndex": 0,
+    "topWearId": { "_id": "6b0a9cb842eb92f29a517b4e", "name": "Navy Casual Polo" },
+    "bottomWearId": { "_id": "6b0a9cb842eb92f29a517b4c", "name": "Light Blue Denim Jeans" },
+    "outerwearId": null,
+    "jewelleryIds": [{ "_id": "6b0a9cb842eb92f29a517c01", "name": "Silver Chain" }]
+  }
+}
+```
+
+### 23.5. Generate Virtual Try-On Image (Step 2b)
+*Atomically locks the suggestion (`PENDING`) and enqueues a BullMQ job (`ai-suggestion-queue`) to call Python `POST /api/virtual-tryon` with the user's profile avatar and final outfit + jewellery images.*
+
+- **Method / Path:** `POST /api/ai-stylist/suggestions/:id/generate`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Quota:** `virtualTryOn` (monthly credit)
+- **Request Body (Optional inline swap overrides):**
+```json
+{
+  "combinationIndex": 0,
+  "topWearId": "6b0a9cb842eb92f29a517b4e",
+  "bottomWearId": "6b0a9cb842eb92f29a517b4c",
+  "outerwearId": null,
+  "jewelleryIds": ["6b0a9cb842eb92f29a517c01"]
+}
+```
+- **Success Response (202 Accepted):**
+```json
+{
+  "statusCode": 202,
+  "success": true,
+  "message": "AI suggestion try-on generation started",
+  "data": {
+    "suggestionId": "6b0e9b88631c54f022acf57b",
+    "status": "PENDING"
+  }
+}
+```
+- **Error Responses:** `403` (quota exhausted), `409` (active try-on already running), `503` (Redis queue unavailable).
+
+### 23.6. Mark Outfit as Worn
+*Records `wornAt` on the suggestion and increments `wearCount` + `lastWornAt` on the selected `WardrobeItem`s.*
+
+- **Method / Path:** `POST /api/ai-stylist/suggestions/:id/wear`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Request Body:** None
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "Outfit marked as worn",
+  "data": {
+    "_id": "6b0e9b88631c54f022acf57b",
+    "wornAt": "2026-12-01T10:05:00.000Z",
+    "topWearId": { "_id": "6b0a9cb842eb92f29a517b4e", "name": "Navy Casual Polo" },
+    "bottomWearId": { "_id": "6b0a9cb842eb92f29a517b4c", "name": "Light Blue Denim Jeans" }
+  }
+}
+```
+
+### 23.7. Toggle Favorite
+*Bookmarks or unbookmarks an AI suggestion for quick access.*
+
+- **Method / Path:** `PATCH /api/ai-stylist/suggestions/:id/favorite`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Request Body:** None
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "Suggestion favorite status updated",
+  "data": {
+    "_id": "6b0e9b88631c54f022acf57b",
+    "isFavorite": true
+  }
+}
+```
+
+### 23.8. List Suggestions
+*Fetches a paginated history of the user's non-deleted AI suggestions with optional status and favorite filters.*
+
+- **Method / Path:** `GET /api/ai-stylist/suggestions`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Query Parameters:** `page` (default `1`), `limit` (default `20`), `status` (`SUGGESTED | PENDING | PROCESSING | COMPLETED | FAILED`), `isFavorite` (`true | false`)
+- **Request Body:** None
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "AI suggestions fetched successfully",
+  "data": {
+    "suggestions": [
+      {
+        "_id": "6b0e9b88631c54f022acf57b",
+        "status": "COMPLETED",
+        "suggestionTitle": "Smart Evening Polo",
+        "generatedImageUrl": "https://api.arangtik.com/uploads/ai-suggestions/suggestion_6b0e9b88_1796119500000.png",
+        "isFavorite": true
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "limit": 20,
+      "total": 1,
+      "totalPages": 1
+    }
+  }
+}
+```
+
+### 23.9. Get Single Suggestion (Detail & Status Polling)
+*Retrieves full populated details for a suggestion, used for both detail views and polling `status` / `generatedImageUrl`.*
+
+- **Method / Path:** `GET /api/ai-stylist/suggestions/:id`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Request Body:** None
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "AI suggestion fetched successfully",
+  "data": {
+    "_id": "6b0e9b88631c54f022acf57b",
+    "status": "COMPLETED",
+    "avatarUrl": "https://api.arangtik.com/uploads/avatars/user.png",
+    "suggestionTitle": "Smart Evening Polo",
+    "styleNotes": "Clean navy polo balanced with light blue denim for a relaxed look.",
+    "generatedImageUrl": "https://api.arangtik.com/uploads/ai-suggestions/suggestion_6b0e9b88_1796119500000.png",
+    "topWearId": { "_id": "6b0a9cb842eb92f29a517b4e", "name": "Navy Casual Polo" },
+    "bottomWearId": { "_id": "6b0a9cb842eb92f29a517b4c", "name": "Light Blue Denim Jeans" },
+    "jewelleryIds": [{ "_id": "6b0a9cb842eb92f29a517c01", "name": "Silver Chain" }]
+  }
+}
+```
+
+### 23.10. Soft Delete Suggestion
+*Soft-deletes a suggestion (`isDeleted: true`, `deletedAt` set) so it no longer appears in user queries.*
+
+- **Method / Path:** `DELETE /api/ai-stylist/suggestions/:id`
+- **Authentication:** Protected (`Bearer <User JWT>`)
+- **Request Body:** None
+- **Success Response (200 OK):**
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "AI suggestion deleted successfully",
+  "data": null
+}
+```

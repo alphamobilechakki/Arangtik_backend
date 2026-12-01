@@ -47,6 +47,8 @@ tags:
     description: "Store types, level-1 service categories, and public service catalogues"
   - name: "Jewellery Management"
     description: "Jewellery boxes, cohesive sets, pieces, status transitions (lend, cleaning, locker), and admin categories"
+  - name: "AI Outfit Suggestions"
+    description: "Two-step Gemini outfit combination suggestions (wardrobe + jewellery) and BullMQ + Python virtual try-on generation"
 paths:
   "/health":
     get:
@@ -4808,6 +4810,251 @@ paths:
       responses:
         "200":
           description: User jewellery summary and boxes
+  "/ai-stylist/suggestions":
+    post:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Suggest 3-4 AI outfit combinations from wardrobe & jewellery metadata (Step 1)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wardrobeId:
+                  type: string
+                eventType:
+                  type: string
+                  example: CASUAL_OUTING
+                season:
+                  type: string
+                  enum: [SUMMER, WINTER, MONSOON, SPRING, AUTUMN, ALL_SEASON]
+                timeOfDay:
+                  type: string
+                  enum: [DAY, EVENING, NIGHT]
+                customPrompt:
+                  type: string
+                  maxLength: 300
+      responses:
+        "201":
+          description: Combinations suggested and slot alternatives returned
+        "400":
+          description: Validation error or missing profile avatar
+        "403":
+          description: Monthly aiOutfitSuggestions quota exceeded
+    get:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: List user's AI outfit suggestions (paginated)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [SUGGESTED, PENDING, PROCESSING, COMPLETED, FAILED]
+        - name: isFavorite
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Paginated list of AI suggestions
+  "/ai-stylist/suggestions/{id}":
+    get:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Get single AI suggestion by ID (detail & status polling)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Populated AI suggestion
+        "404":
+          description: AI suggestion not found
+    patch:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Select a combination or swap clothes/jewellery items (Step 2a)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                combinationIndex:
+                  type: integer
+                  minimum: 0
+                topWearId:
+                  type: string
+                  nullable: true
+                bottomWearId:
+                  type: string
+                  nullable: true
+                outerwearId:
+                  type: string
+                  nullable: true
+                jewelleryIds:
+                  type: array
+                  maxItems: 4
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Outfit selection updated
+    delete:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Soft-delete an AI suggestion
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: AI suggestion deleted
+  "/ai-stylist/suggestions/{id}/refresh":
+    post:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Shuffle for fresh non-repeating outfit combinations
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Refreshed combinations and alternatives
+  "/ai-stylist/suggestions/{id}/alternatives":
+    get:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Get slot-grouped replacement candidates for swapping
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: slot
+          in: query
+          schema:
+            type: string
+            enum: [UPPER_WEAR, LOWER_WEAR, ONE_PIECE, OUTERWEAR, JEWELLERY]
+      responses:
+        "200":
+          description: Slot-grouped replacement items
+  "/ai-stylist/suggestions/{id}/generate":
+    post:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Enqueue BullMQ virtual try-on job using profile avatar & final outfit (Step 2b)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                combinationIndex:
+                  type: integer
+                topWearId:
+                  type: string
+                bottomWearId:
+                  type: string
+                outerwearId:
+                  type: string
+                jewelleryIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "202":
+          description: Virtual try-on job enqueued
+        "403":
+          description: Monthly virtualTryOn quota exceeded
+        "409":
+          description: Active try-on job already in progress
+        "503":
+          description: Redis queue unavailable
+  "/ai-stylist/suggestions/{id}/wear":
+    post:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Mark suggested outfit as worn and increment item wearCount
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Outfit marked as worn
+  "/ai-stylist/suggestions/{id}/favorite":
+    patch:
+      tags:
+        - "AI Outfit Suggestions"
+      summary: Toggle favorite status on an AI suggestion
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Favorite status toggled
 components:
   securitySchemes:
     BearerAuth:

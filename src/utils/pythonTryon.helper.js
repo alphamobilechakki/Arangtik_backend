@@ -1,0 +1,120 @@
+const fs = require('fs');
+const path = require('path');
+const axios = require('axios');
+const FormData = require('form-data');
+const { formatUploadUrl } = require('./url.util');
+const env = require('../config/env.config');
+
+const PYTHON_TRYON_TIMEOUT_MS = parseInt(process.env.PYTHON_TRYON_TIMEOUT_MS, 10) || 300_000;
+
+const getPythonTryonUrl = () => {
+  const url = (process.env.PYTHON_TRYON_URL || '').replace(/\/+$/, '');
+  if (!url) {
+    throw new Error('PYTHON_TRYON_URL is not configured');
+  }
+  return url;
+};
+
+/**
+ * Resolve an upload URL to local disk path if available, otherwise fetch via HTTP
+ */
+const appendImageToForm = async (form, fieldName, imageUrl, fallbackName) => {
+  const uploadsMarker = '/uploads/';
+  const idx = imageUrl.indexOf(uploadsMarker);
+
+  let fetchUrl = imageUrl;
+  if (idx !== -1) {
+    const relativeUploadPath = imageUrl.slice(idx + 1); // "uploads/..."
+    const localPath = path.resolve(process.cwd(), relativeUploadPath);
+    if (fs.existsSync(localPath)) {
+      form.append(fieldName, fs.createReadStream(localPath), {
+        filename: path.basename(localPath),
+      });
+      return;
+    }
+    if (fetchUrl.startsWith('http://localhost:') || fetchUrl.startsWith('http://127.0.0.1:')) {
+      const deployedBase = (env.BASE_URL || 'https://api.arangtik.com').replace(/\/+$/, '');
+      fetchUrl = `${deployedBase}/${relativeUploadPath}`;
+    }
+  }
+
+  const response = await axios.get(fetchUrl, {
+    responseType: 'arraybuffer',
+    timeout: 30_000,
+  });
+
+  form.append(fieldName, Buffer.from(response.data), {
+    filename: fallbackName,
+    contentType: response.headers['content-type'] || 'image/jpeg',
+  });
+};
+
+/**
+ * Call Python /api/virtual-tryon with avatar + garments and persist the generated image locally
+ */
+const runPythonVirtualTryon = async ({
+  avatarUrl,
+  garmentUrls,
+  occasion = 'smart_casual',
+  maxCombinations = 1,
+  outputSubDir = 'ai-stylist',
+  outputFilenamePrefix = 'look',
+  onProgress,
+}) => {
+  const pythonTryonUrl = getPythonTryonUrl();
+  const form = new FormData();
+
+  await appendImageToForm(form, 'avatar', avatarUrl, 'avatar.jpg');
+
+  for (let i = 0; i < garmentUrls.length; i += 1) {
+    await appendImageToForm(form, 'garments', garmentUrls[i], `garment_${i}.jpg`);
+  }
+
+  form.append('occasion', occasion || 'smart_casual');
+  form.append('max_combinations', String(maxCombinations || 1));
+
+  if (typeof onProgress === 'function') {
+    await onProgress(35);
+  }
+
+  const tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
+    headers: form.getHeaders(),
+    timeout: PYTHON_TRYON_TIMEOUT_MS,
+  });
+
+  const data = tryonResponse.data;
+  if (!data?.success || !data?.image_url) {
+    throw new Error(data?.message || 'Python Virtual Try-On returned no image_url');
+  }
+
+  if (typeof onProgress === 'function') {
+    await onProgress(75);
+  }
+
+  const pythonImageUrl = data.image_url.startsWith('http')
+    ? data.image_url
+    : `${pythonTryonUrl}${data.image_url.startsWith('/') ? '' : '/'}${data.image_url}`;
+
+  const imgRes = await axios.get(pythonImageUrl, {
+    responseType: 'arraybuffer',
+    timeout: 60_000,
+  });
+
+  const outDir = path.resolve(process.cwd(), 'uploads', outputSubDir);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const filename = `${outputFilenamePrefix}_${Date.now()}.png`;
+  fs.writeFileSync(path.join(outDir, filename), Buffer.from(imgRes.data));
+
+  return {
+    savedUrl: formatUploadUrl(`/uploads/${outputSubDir}/${filename}`),
+    pythonJobId: data.job_id || '',
+    styleNotes: data.combinations?.[0]?.style_reason || '',
+  };
+};
+
+module.exports = {
+  PYTHON_TRYON_TIMEOUT_MS,
+  appendImageToForm,
+  runPythonVirtualTryon,
+};
