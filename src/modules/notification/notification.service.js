@@ -1,5 +1,6 @@
 const DeviceToken = require('./deviceToken.model');
 const Notification = require('./notification.model');
+const NotificationPreference = require('./notificationPreference.model');
 const { getMessaging, isFirebaseReady } = require('../../config/firebase.config');
 const { FCM_DEV_MODE } = require('../../config/env.config');
 const ApiError = require('../../utils/apiError');
@@ -419,6 +420,57 @@ class NotificationService {
     return {
       markedCount: result.modifiedCount || 0,
     };
+  }
+
+  /**
+   * Get notification preferences for a user (auto-creates defaults on first fetch)
+   */
+  async getUserPreferences(userId) {
+    const prefs = await NotificationPreference.findOneAndUpdate(
+      { userId },
+      { $setOnInsert: { userId } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+
+    return prefs;
+  }
+
+  /**
+   * Update notification preferences (categories, channels, preferredLanguage)
+   */
+  async updateUserPreferences(userId, payload = {}) {
+    const setFields = {};
+
+    if (payload.preferredLanguage) {
+      setFields.preferredLanguage = payload.preferredLanguage;
+    }
+
+    if (payload.categories && typeof payload.categories === 'object') {
+      for (const [key, val] of Object.entries(payload.categories)) {
+        if (typeof val === 'boolean') {
+          setFields[`categories.${key}`] = val;
+        }
+      }
+    }
+
+    if (payload.channels && typeof payload.channels === 'object') {
+      for (const [key, val] of Object.entries(payload.channels)) {
+        if (typeof val === 'boolean') {
+          setFields[`channels.${key}`] = val;
+        }
+      }
+    }
+
+    const updated = await NotificationPreference.findOneAndUpdate(
+      { userId },
+      {
+        $set: setFields,
+        $setOnInsert: { userId },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+
+    return updated;
   }
 }
 

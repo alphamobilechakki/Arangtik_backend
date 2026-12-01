@@ -99,6 +99,26 @@ class AdminNotificationController {
   });
 
   /**
+   * @desc    Update or reschedule a scheduled broadcast campaign
+   * @route   PATCH /api/admin/notifications/campaigns/:id
+   * @access  Private (Admin)
+   */
+  updateCampaign = asyncHandler(async (req, res) => {
+    const campaign = await adminNotificationService.updateCampaign(req.params.id, req.body);
+    return ApiResponse.success(res, campaign, 'Broadcast campaign updated successfully');
+  });
+
+  /**
+   * @desc    Cancel a scheduled broadcast campaign
+   * @route   POST /api/admin/notifications/campaigns/:id/cancel
+   * @access  Private (Admin)
+   */
+  cancelCampaign = asyncHandler(async (req, res) => {
+    const campaign = await adminNotificationService.cancelCampaign(req.params.id);
+    return ApiResponse.success(res, campaign, 'Broadcast campaign cancelled');
+  });
+
+  /**
    * @desc    Get notification delivery & token health analytics
    * @route   GET /api/admin/notifications/analytics
    * @access  Private (Admin)

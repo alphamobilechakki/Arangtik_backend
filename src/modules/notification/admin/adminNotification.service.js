@@ -281,7 +281,7 @@ class AdminNotificationService {
    */
   async createCampaign(payload, adminId) {
     const scheduledDate = payload.scheduledAt ? new Date(payload.scheduledAt) : null;
-    const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
+    const isScheduledForFuture = Boolean(scheduledDate && scheduledDate.getTime() > Date.now());
 
     const campaign = await NotificationCampaign.create({
       title: payload.title.trim(),
@@ -294,13 +294,68 @@ class AdminNotificationService {
       targetUserIds: payload.targetUserIds || [],
       fcmConfig: payload.fcmConfig || { channelId: 'arangtik_marketing', priority: 'normal' },
       respectQuietHours: payload.respectQuietHours !== false,
-      status: delayMs > 0 ? 'SCHEDULED' : 'QUEUED',
+      status: isScheduledForFuture ? 'SCHEDULED' : 'QUEUED',
       scheduledAt: scheduledDate,
       createdBy: adminId,
     });
 
-    await enqueueBroadcastJob(campaign._id, { delay: delayMs });
+    // Immediate campaigns enqueue right away; future campaigns are picked up by broadcastScheduler.cron.js
+    if (!isScheduledForFuture) {
+      await enqueueBroadcastJob(campaign._id);
+    }
 
+    return campaign;
+  }
+
+  /**
+   * Update or reschedule a SCHEDULED / DRAFT broadcast campaign
+   */
+  async updateCampaign(campaignId, payload = {}) {
+    const campaign = await NotificationCampaign.findById(campaignId);
+    if (!campaign) {
+      throw new ApiError(404, 'Campaign not found');
+    }
+    if (!['SCHEDULED', 'DRAFT'].includes(campaign.status)) {
+      throw new ApiError(400, `Cannot modify campaign in "${campaign.status}" state`);
+    }
+
+    if (payload.title !== undefined) campaign.title = String(payload.title).trim();
+    if (payload.body !== undefined) campaign.body = String(payload.body).trim();
+    if (payload.deepLink !== undefined) campaign.deepLink = String(payload.deepLink).trim();
+    if (payload.targetAudience !== undefined) campaign.targetAudience = payload.targetAudience;
+
+    if (payload.scheduledAt !== undefined) {
+      const nextDate = payload.scheduledAt ? new Date(payload.scheduledAt) : null;
+      if (nextDate && Number.isNaN(nextDate.getTime())) {
+        throw new ApiError(400, 'Invalid scheduledAt date format');
+      }
+      campaign.scheduledAt = nextDate;
+      campaign.status = nextDate && nextDate.getTime() > Date.now() ? 'SCHEDULED' : 'QUEUED';
+    }
+
+    await campaign.save();
+
+    if (campaign.status === 'QUEUED') {
+      await enqueueBroadcastJob(campaign._id);
+    }
+
+    return campaign;
+  }
+
+  /**
+   * Cancel a SCHEDULED / DRAFT broadcast campaign before it fires
+   */
+  async cancelCampaign(campaignId) {
+    const campaign = await NotificationCampaign.findById(campaignId);
+    if (!campaign) {
+      throw new ApiError(404, 'Campaign not found');
+    }
+    if (!['SCHEDULED', 'DRAFT'].includes(campaign.status)) {
+      throw new ApiError(400, `Cannot cancel campaign in "${campaign.status}" state`);
+    }
+
+    campaign.status = 'CANCELLED';
+    await campaign.save();
     return campaign;
   }
 

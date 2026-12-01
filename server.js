@@ -5,6 +5,10 @@ const { PORT, NODE_ENV } = require('./src/config/env.config');
 const { initSocketServer } = require('./src/config/socket.config');
 const { initFrequentConnectSocket } = require('./src/modules/frequentConnect/frequentConnect.socket');
 const { startAutoDeleteCron } = require('./src/utils/messageAutoDelete.cron');
+const {
+  startBroadcastSchedulerCron,
+  stopBroadcastSchedulerCron,
+} = require('./src/utils/broadcastScheduler.cron');
 const { initQueuesAndWorkers, closeQueuesAndWorkers } = require('./src/queues');
 
 /**
@@ -22,8 +26,9 @@ const startServer = async () => {
     const io = initSocketServer(httpServer);
     initFrequentConnectSocket(io);
 
-    // 4. Start 15-Minute Message Auto-Delete Background Cron
+    // 4. Start 15-Minute Message Auto-Delete & Broadcast Scheduler Background Crons
     startAutoDeleteCron();
+    startBroadcastSchedulerCron();
 
     // 5. Initialize Redis & BullMQ Job Queue Subsystem
     initQueuesAndWorkers();
@@ -52,6 +57,7 @@ const startServer = async () => {
     const handleShutdown = async (signal) => {
       console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
       try {
+        stopBroadcastSchedulerCron();
         httpServer.close();
         await closeQueuesAndWorkers();
       } catch (err) {

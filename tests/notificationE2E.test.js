@@ -170,4 +170,59 @@ test('Notification System E2E Suite', async (t) => {
     assert.ok(typeof analytics.deliveries.DELIVERED === 'number');
     assert.ok(typeof analytics.deviceTokens.active === 'number');
   });
+
+  await t.test('User preference service gets defaults and updates categories/language', async () => {
+    const notificationService = require('../src/modules/notification/notification.service');
+    const defaults = await notificationService.getUserPreferences(TEST_USER_ID);
+    assert.equal(defaults.categories.ORDERS, true);
+
+    const updated = await notificationService.updateUserPreferences(TEST_USER_ID, {
+      preferredLanguage: 'hi',
+      categories: { MARKETING: false, AI_STYLIST: false },
+    });
+    assert.equal(updated.preferredLanguage, 'hi');
+    assert.equal(updated.categories.MARKETING, false);
+    assert.equal(updated.categories.AI_STYLIST, false);
+    assert.equal(updated.categories.ORDERS, true);
+  });
+
+  await t.test('Broadcast scheduler schedules future campaigns, allows cancel, and triggers due campaigns', async () => {
+    const NotificationCampaign = require('../src/modules/notification/campaign.model');
+    const { runBroadcastSchedulerCycle } = require('../src/utils/broadcastScheduler.cron');
+
+    const futureDate = new Date(Date.now() + 60 * 60 * 1000);
+    const scheduled = await adminNotificationService.createCampaign(
+      {
+        title: 'E2E Scheduled Promo',
+        body: 'Scheduled test body',
+        targetAudience: 'SPECIFIC_USERS',
+        targetUserIds: [TEST_USER_ID],
+        scheduledAt: futureDate.toISOString(),
+      },
+      TEST_USER_ID
+    );
+    assert.equal(scheduled.status, 'SCHEDULED');
+
+    const cancelled = await adminNotificationService.cancelCampaign(scheduled._id);
+    assert.equal(cancelled.status, 'CANCELLED');
+
+    // Create a campaign whose scheduledAt is already due
+    const due = await NotificationCampaign.create({
+      title: 'E2E Due Scheduled Promo',
+      body: 'Due test body',
+      targetAudience: 'SPECIFIC_USERS',
+      targetUserIds: [TEST_USER_ID],
+      status: 'SCHEDULED',
+      scheduledAt: new Date(Date.now() - 5000),
+      createdBy: TEST_USER_ID,
+    });
+
+    const cycleRes = await runBroadcastSchedulerCycle();
+    assert.ok(cycleRes.processed >= 1);
+
+    const updatedDue = await NotificationCampaign.findById(due._id).lean();
+    assert.equal(updatedDue.status, 'SENT');
+
+    await NotificationCampaign.deleteMany({ _id: { $in: [scheduled._id, due._id] } });
+  });
 });

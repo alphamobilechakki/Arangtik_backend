@@ -53,6 +53,26 @@ class NotificationController {
     const result = await notificationService.markAllAsRead(req.user.id);
     return ApiResponse.success(res, result, 'All notifications marked as read');
   });
+
+  /**
+   * @desc    Get user notification preferences
+   * @route   GET /api/notifications/preferences
+   * @access  Private
+   */
+  getPreferences = asyncHandler(async (req, res) => {
+    const prefs = await notificationService.getUserPreferences(req.user.id);
+    return ApiResponse.success(res, prefs, 'Notification preferences retrieved successfully');
+  });
+
+  /**
+   * @desc    Update user notification preferences
+   * @route   PUT /api/notifications/preferences
+   * @access  Private
+   */
+  updatePreferences = asyncHandler(async (req, res) => {
+    const prefs = await notificationService.updateUserPreferences(req.user.id, req.body);
+    return ApiResponse.success(res, prefs, 'Notification preferences updated successfully');
+  });
 }
 
 module.exports = new NotificationController();

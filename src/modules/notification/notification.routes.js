@@ -5,6 +5,7 @@ const { protect } = require('../../middlewares/auth.middleware');
 const {
   validateRegisterToken,
   validateRemoveToken,
+  validateUpdatePreferences,
 } = require('./notification.validation');
 
 // Token management endpoints
@@ -20,6 +21,15 @@ router.delete(
   protect,
   validateRemoveToken,
   notificationController.removeDeviceToken
+);
+
+// User notification preferences endpoints
+router.get('/preferences', protect, notificationController.getPreferences);
+router.put(
+  '/preferences',
+  protect,
+  validateUpdatePreferences,
+  notificationController.updatePreferences
 );
 
 // In-app notifications inbox endpoints

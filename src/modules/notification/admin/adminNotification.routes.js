@@ -22,6 +22,8 @@ router.post('/templates/:key/rollback/:version', adminNotificationController.rol
 router.post('/test', validateTestNotification, adminNotificationController.sendTestNotification);
 router.get('/campaigns', adminNotificationController.listCampaigns);
 router.post('/broadcast', validateCreateCampaign, adminNotificationController.createCampaign);
+router.patch('/campaigns/:id', adminNotificationController.updateCampaign);
+router.post('/campaigns/:id/cancel', adminNotificationController.cancelCampaign);
 
 // ── Analytics & Telemetry ───────────────────────────────────
 router.get('/analytics', adminNotificationController.getAnalytics);
