@@ -75,6 +75,22 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    avatarStatus: {
+      type: String,
+      enum: ['NONE', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'],
+      default: 'NONE',
+    },
+    avatarProgress: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0,
+    },
+    avatarError: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     wallet: {
       type: Number,
       default: 0,

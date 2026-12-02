@@ -118,7 +118,8 @@ class AuthController {
     const avatarValue = req.body?.avatar !== undefined ? req.body.avatar : (req.body?.avatarUrl !== undefined ? req.body.avatarUrl : req.body?.image);
 
     const result = await authService.updateAvatar(req.user.id, avatarValue, file);
-    return ApiResponse.success(res, result, 'Avatar updated successfully');
+    const message = result.aiProcessing ? 'Avatar generation started' : 'Avatar updated successfully';
+    return ApiResponse.success(res, result, message);
   });
 
   /**

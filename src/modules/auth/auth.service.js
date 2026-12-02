@@ -437,7 +437,7 @@ class AuthService {
     }
 
   /**
-   * Add or update user avatar (supports both image URL and uploaded file)
+   * Add or update user avatar (supports uploaded file via Python AI or JSON avatar URL)
    * PATCH /api/auth/avatar
    */
   async updateAvatar(userId, avatarInput = null, file = null) {
@@ -446,23 +446,13 @@ class AuthService {
       throw new ApiError(404, 'User not found');
     }
 
-    let resolvedAvatar = '';
-
     if (file) {
-      resolvedAvatar = formatUploadUrl(`/uploads/${file.filename}`);
-    } else if (avatarInput !== null && avatarInput !== undefined) {
-      const trimmed = String(avatarInput).trim();
-      resolvedAvatar = trimmed && trimmed !== 'null' ? formatUploadUrl(trimmed) : '';
-    } else {
-      throw new ApiError(400, 'Avatar image file or avatar URL is required');
-    }
+      // Do NOT save the raw uploaded image to user.avatar; only store Python-generated avatar
+      user.avatarStatus = 'PENDING';
+      user.avatarProgress = 0;
+      user.avatarError = '';
+      await user.save();
 
-    // 1. Save original upload immediately so the user gets a fast response
-    user.avatar = resolvedAvatar;
-    await user.save();
-
-    // 2. If a file was uploaded, queue it for AI-stylized avatar generation (non-blocking)
-    if (file) {
       try {
         const { enqueueAvatarJob } = require('../../queues');
         await enqueueAvatarJob({
@@ -470,14 +460,54 @@ class AuthService {
           filePath: file.path,
           filename: file.filename || file.originalname,
           mimetype: file.mimetype,
-          originalAvatarUrl: resolvedAvatar,
-          // style / haloColor / doodleAccent — can be extended later via request body
         });
       } catch (queueErr) {
-        // Queue failure must not break the response — just log and continue
         console.warn('[AuthService] Avatar AI queue enqueue failed:', queueErr.message);
+        user.avatarStatus = 'FAILED';
+        user.avatarProgress = 0;
+        user.avatarError = queueErr.message || 'Failed to enqueue avatar generation';
+        await user.save();
+        if (file.path && fs.existsSync(file.path)) {
+          fs.unlink(file.path, () => {});
+        }
+        throw new ApiError(500, 'Failed to start avatar generation. Please try again.');
       }
+
+      try {
+        const { getIO } = require('../../config/socket.config');
+        getIO().to(String(user._id)).emit('avatar:status', {
+          status: 'PENDING',
+          progress: 0,
+        });
+      } catch {
+        // Socket.IO not initialized (e.g. tests)
+      }
+
+      return {
+        _id: user._id,
+        name: user.name,
+        phone: user.phone,
+        avatar: user.avatar || '',
+        profileImage: user.profileImage,
+        avatarStatus: user.avatarStatus,
+        avatarProgress: user.avatarProgress,
+        avatarError: user.avatarError,
+        aiProcessing: true,
+      };
     }
+
+    if (avatarInput === null || avatarInput === undefined) {
+      throw new ApiError(400, 'Avatar image file or avatar URL is required');
+    }
+
+    const trimmed = String(avatarInput).trim();
+    const resolvedAvatar = trimmed && trimmed !== 'null' ? formatUploadUrl(trimmed) : '';
+
+    user.avatar = resolvedAvatar;
+    user.avatarStatus = resolvedAvatar ? 'COMPLETED' : 'NONE';
+    user.avatarProgress = resolvedAvatar ? 100 : 0;
+    user.avatarError = '';
+    await user.save();
 
     return {
       _id: user._id,
@@ -485,16 +515,21 @@ class AuthService {
       phone: user.phone,
       avatar: user.avatar,
       profileImage: user.profileImage,
-      aiProcessing: !!file, // hint to client that AI stylization is in progress
+      avatarStatus: user.avatarStatus,
+      avatarProgress: user.avatarProgress,
+      avatarError: user.avatarError,
+      aiProcessing: false,
     };
   }
 
   /**
-   * Get user avatar
+   * Get user avatar and AI generation progress
    * GET /api/auth/avatar
    */
   async getAvatar(userId) {
-    const user = await User.findById(userId).select('_id name phone avatar profileImage');
+    const user = await User.findById(userId).select(
+      '_id name phone avatar profileImage avatarStatus avatarProgress avatarError'
+    );
     if (!user) {
       throw new ApiError(404, 'User not found');
     }
@@ -504,6 +539,9 @@ class AuthService {
       phone: user.phone,
       avatar: user.avatar || '',
       profileImage: user.profileImage || '',
+      avatarStatus: user.avatarStatus || (user.avatar ? 'COMPLETED' : 'NONE'),
+      avatarProgress: typeof user.avatarProgress === 'number' ? user.avatarProgress : (user.avatar ? 100 : 0),
+      avatarError: user.avatarError || '',
     };
   }
 

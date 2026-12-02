@@ -387,6 +387,140 @@ paths:
                     example: Operation completed successfully
                   data:
                     $ref: "#/components/schemas/UserProfile"
+  "/auth/avatar":
+    patch:
+      tags:
+        - "Authentication & Profile"
+      summary: "Generate AI Avatar or Set Avatar URL"
+      description: >
+        When an image file is uploaded (`multipart/form-data`), the raw image is NOT saved to `user.avatar`.
+        Instead, it enqueues a BullMQ job calling the Python Avatar AI service (`POST /api/generate-avatar`)
+        and reports progress (`0–100`) via Socket.IO event `avatar:status` and `GET /api/auth/avatar`.
+        Only the Python-generated avatar URL is persisted to `user.avatar` upon completion.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          "multipart/form-data":
+            schema:
+              type: object
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: Raw photo to stylize via Python AI
+                image:
+                  type: string
+                  format: binary
+                  description: Alias for `avatar`
+          "application/json":
+            schema:
+              type: object
+              properties:
+                avatar:
+                  type: string
+                  example: "https://bg.arangtik.com/outputs/avatar_stylized.png"
+      responses:
+        200:
+          description: Avatar generation started (file upload) or avatar updated (URL)
+          content:
+            "application/json":
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Avatar generation started
+                  data:
+                    type: object
+                    properties:
+                      _id:
+                        type: string
+                      name:
+                        type: string
+                      phone:
+                        type: string
+                      avatar:
+                        type: string
+                        example: ""
+                      profileImage:
+                        type: string
+                      avatarStatus:
+                        type: string
+                        enum: [NONE, PENDING, PROCESSING, COMPLETED, FAILED]
+                        example: PENDING
+                      avatarProgress:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        example: 0
+                      avatarError:
+                        type: string
+                        example: ""
+                      aiProcessing:
+                        type: boolean
+                        example: true
+        400:
+          description: Avatar image file or avatar URL is required
+    get:
+      tags:
+        - "Authentication & Profile"
+      summary: "Get User Avatar & AI Generation Progress"
+      description: >
+        Returns the user's generated avatar URL along with `avatarStatus`, `avatarProgress` (`0–100`),
+        and `avatarError` for polling during AI generation.
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Avatar and progress retrieved successfully
+          content:
+            "application/json":
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Avatar retrieved successfully
+                  data:
+                    type: object
+                    properties:
+                      _id:
+                        type: string
+                      name:
+                        type: string
+                      phone:
+                        type: string
+                      avatar:
+                        type: string
+                        example: "https://bg.arangtik.com/outputs/avatar_stylized.png"
+                      profileImage:
+                        type: string
+                      avatarStatus:
+                        type: string
+                        enum: [NONE, PENDING, PROCESSING, COMPLETED, FAILED]
+                        example: PROCESSING
+                      avatarProgress:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        example: 65
+                      avatarError:
+                        type: string
+                        example: ""
   "/auth/fcm-token":
     post:
       tags:
@@ -5123,6 +5257,21 @@ components:
         profileImage:
           type: string
           example: "https://api.arangtik.com/uploads/priya.jpg"
+        avatar:
+          type: string
+          example: "https://bg.arangtik.com/outputs/avatar_stylized.png"
+        avatarStatus:
+          type: string
+          enum: [NONE, PENDING, PROCESSING, COMPLETED, FAILED]
+          example: COMPLETED
+        avatarProgress:
+          type: integer
+          minimum: 0
+          maximum: 100
+          example: 100
+        avatarError:
+          type: string
+          example: ""
         createdAt:
           type: string
           format: "date-time"

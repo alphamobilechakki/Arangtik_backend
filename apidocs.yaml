@@ -391,8 +391,8 @@ paths:
     patch:
       tags:
         - "Authentication & Profile"
-      summary: "Add or Update User Avatar"
-      description: "Adds a new avatar or updates an existing avatar using the same idempotent PATCH API. Supports both JSON URL and multipart image file upload."
+      summary: "Generate AI Avatar or Set Avatar URL"
+      description: "When an image file is uploaded, the raw image is NOT saved to user.avatar; it enqueues Python AI generation (POST /api/generate-avatar) and reports progress (0–100) via Socket.IO event avatar:status and GET /api/auth/avatar. Only the Python-generated avatar URL is saved."
       security:
         - BearerAuth: []
       requestBody:
@@ -403,7 +403,7 @@ paths:
               properties:
                 avatar:
                   type: string
-                  example: "https://api.arangtik.com/uploads/my-3d-avatar.png"
+                  example: "https://bg.arangtik.com/outputs/avatar_stylized.png"
           "multipart/form-data":
             schema:
               type: object
@@ -411,9 +411,12 @@ paths:
                 avatar:
                   type: string
                   format: binary
+                image:
+                  type: string
+                  format: binary
       responses:
         200:
-          description: Avatar updated successfully
+          description: Avatar generation started (file upload) or avatar updated (URL)
           content:
             "application/json":
               schema:
@@ -427,7 +430,7 @@ paths:
                     example: true
                   message:
                     type: string
-                    example: Avatar updated successfully
+                    example: Avatar generation started
                   data:
                     type: object
                     properties:
@@ -439,17 +442,74 @@ paths:
                         type: string
                       avatar:
                         type: string
+                        example: ""
                       profileImage:
                         type: string
+                      avatarStatus:
+                        type: string
+                        enum: [NONE, PENDING, PROCESSING, COMPLETED, FAILED]
+                        example: PENDING
+                      avatarProgress:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        example: 0
+                      avatarError:
+                        type: string
+                        example: ""
+                      aiProcessing:
+                        type: boolean
+                        example: true
     get:
       tags:
         - "Authentication & Profile"
-      summary: "Get User Avatar"
+      summary: "Get User Avatar & AI Progress"
+      description: "Returns the generated avatar URL along with avatarStatus, avatarProgress (0–100), and avatarError."
       security:
         - BearerAuth: []
       responses:
         200:
-          description: Avatar retrieved successfully
+          description: Avatar and progress retrieved successfully
+          content:
+            "application/json":
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Avatar retrieved successfully
+                  data:
+                    type: object
+                    properties:
+                      _id:
+                        type: string
+                      name:
+                        type: string
+                      phone:
+                        type: string
+                      avatar:
+                        type: string
+                        example: "https://bg.arangtik.com/outputs/avatar_stylized.png"
+                      profileImage:
+                        type: string
+                      avatarStatus:
+                        type: string
+                        enum: [NONE, PENDING, PROCESSING, COMPLETED, FAILED]
+                        example: PROCESSING
+                      avatarProgress:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        example: 65
+                      avatarError:
+                        type: string
+                        example: ""
   "/auth/fcm-token":
     post:
       tags:

@@ -394,7 +394,7 @@ None.
 ---
 
 ### 2.6. Add & Update User Avatar
-*Adds a new avatar or updates an existing avatar for the authenticated user with the **same idempotent PATCH API**. Supports either a direct image file upload (`multipart/form-data`) or a JSON payload containing an avatar image URL.*
+*Adds a new avatar or updates an existing avatar for the authenticated user with the **same idempotent PATCH API**. Supports either an image file upload (`multipart/form-data`) — which runs asynchronously via the Python Avatar AI service (`POST /api/generate-avatar`) without saving the raw image — or a JSON payload containing an avatar image URL.*
 
 - **Method**: `PATCH`
 - **Full Endpoint**: `/api/auth/avatar`
@@ -409,40 +409,61 @@ None.
 #### Request Body (JSON Option)
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `avatar` | `string` | **Yes** *(or file)* | Direct avatar image URL or uploaded file path. |
+| `avatar` | `string` | **Yes** *(or file)* | Direct avatar image URL. |
 
 ##### JSON Request Example
 ```json
 {
-  "avatar": "https://api.arangtik.com/uploads/my-3d-avatar.png"
+  "avatar": "https://bg.arangtik.com/outputs/avatar_stylized.png"
 }
 ```
 
 #### Form Data Parameters (Multipart Option)
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `avatar` (or `image`) | `file` (binary) | **Yes** *(or json)* | Image file (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`). |
+| `avatar` (or `image`) | `file` (binary) | **Yes** *(or json)* | Raw photo (`.png`, `.jpg`, `.jpeg`, `.webp`). **Not saved directly** — queued for Python AI stylization. |
 
-#### Success Response (HTTP 200 OK)
+#### Success Response — Multipart File Upload (HTTP 200 OK)
 ```json
 {
   "statusCode": 200,
   "success": true,
-  "message": "Avatar updated successfully",
+  "message": "Avatar generation started",
   "data": {
     "_id": "6742d810b02891f7c81a4001",
     "name": "Aman Sharma",
     "phone": "+919876543210",
-    "avatar": "https://api.arangtik.com/uploads/my-3d-avatar.png",
-    "profileImage": "https://api.arangtik.com/uploads/user-face.jpg"
+    "avatar": "",
+    "profileImage": "https://api.arangtik.com/uploads/user-face.jpg",
+    "avatarStatus": "PENDING",
+    "avatarProgress": 0,
+    "avatarError": "",
+    "aiProcessing": true
   }
+}
+```
+
+#### Real-Time Progress (Socket.IO Event `avatar:status`)
+While the Python Avatar AI worker processes the image, progress (`0`–`100`) is emitted to the user's Socket.IO room (`userId`):
+```json
+{
+  "status": "PROCESSING",
+  "progress": 65
+}
+```
+On completion:
+```json
+{
+  "status": "COMPLETED",
+  "progress": 100,
+  "avatar": "https://bg.arangtik.com/outputs/avatar_stylized.png"
 }
 ```
 
 ---
 
-### 2.7. Get User Avatar
-*Retrieves the current user's digital avatar URL.*
+### 2.7. Get User Avatar & AI Progress
+*Retrieves the current user's generated digital avatar URL along with `avatarStatus`, `avatarProgress` (`0–100`), and `avatarError` (usable for polling during AI generation).*
 
 - **Method**: `GET`
 - **Full Endpoint**: `/api/auth/avatar`
@@ -458,8 +479,11 @@ None.
     "_id": "6742d810b02891f7c81a4001",
     "name": "Aman Sharma",
     "phone": "+919876543210",
-    "avatar": "https://api.arangtik.com/uploads/my-3d-avatar.png",
-    "profileImage": "https://api.arangtik.com/uploads/user-face.jpg"
+    "avatar": "https://bg.arangtik.com/outputs/avatar_stylized.png",
+    "profileImage": "https://api.arangtik.com/uploads/user-face.jpg",
+    "avatarStatus": "COMPLETED",
+    "avatarProgress": 100,
+    "avatarError": ""
   }
 }
 ```
