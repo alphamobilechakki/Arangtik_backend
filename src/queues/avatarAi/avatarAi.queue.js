@@ -32,6 +32,23 @@ const avatarAiQueue = createQueue(AVATAR_AI_QUEUE_NAME, {
 const enqueueAvatarJob = async (payload) => {
   const { userId } = payload;
   const jobName = `generate-avatar-${userId}`;
+  const jobId = `avatar-${userId}`;
+
+  // Remove any stale completed/failed/waiting/delayed job with the same ID so
+  // BullMQ does not silently deduplicate and skip the new upload.
+  const existingJob = await avatarAiQueue.getJob(jobId);
+  if (existingJob) {
+    const state = await existingJob.getState();
+    if (state !== 'active') {
+      try {
+        await existingJob.remove();
+      } catch (err) {
+        console.warn(`[BullMQ] Could not remove existing ${state} job #${jobId}:`, err.message);
+      }
+    } else {
+      console.warn(`[BullMQ] Avatar AI Job #${jobId} is already active for User: ${userId}`);
+    }
+  }
 
   const job = await avatarAiQueue.add(
     jobName,
@@ -48,7 +65,7 @@ const enqueueAvatarJob = async (payload) => {
     },
     {
       // One active AI job per user at a time (deduplication)
-      jobId: `avatar-${userId}`,
+      jobId,
     }
   );
 

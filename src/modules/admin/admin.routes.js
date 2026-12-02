@@ -65,4 +65,8 @@ router.use('/fc', adminFCRoutes);
 const adminNotificationRoutes = require('../notification/admin/adminNotification.routes');
 router.use('/notifications', adminNotificationRoutes);
 
+// ── BullMQ Queue Monitor Routes ───────────────────────────
+const adminQueuesRoutes = require('./queues/adminQueues.routes');
+router.use('/queues', adminQueuesRoutes);
+
 module.exports = router;
