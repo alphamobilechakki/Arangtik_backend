@@ -151,6 +151,11 @@ const WardrobeItemSchema = new mongoose.Schema(
       default: 'COMPLETED',
       index: true,
     },
+    failureReason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     // Usage & Favorite State
     isFavorite: {
       type: Boolean,

@@ -76,10 +76,14 @@ module.exports = {
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
   OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
 
-  // Python Garment AI Service (Person Parsing, Garment Splitting, Inpainting, Background Removal)
+  // Python Garment AI Service (Cloth & Jewelry Studio Generation)
   PYTHON_BG_REMOVAL_URL: process.env.PYTHON_BG_REMOVAL_URL || 'https://bg.arangtik.com/api/background-removal',
   PYTHON_SERVICE_URL: process.env.PYTHON_SERVICE_URL || process.env.PYTHON_PARSING_SERVICE_URL || 'https://bg.arangtik.com',
+  PYTHON_CLOTH_API_URL: process.env.PYTHON_CLOTH_API_URL || '',
+  PYTHON_JEWELRY_API_URL: process.env.PYTHON_JEWELRY_API_URL || '',
   PYTHON_SERVICE_TIMEOUT_MS: parseInt(process.env.PYTHON_SERVICE_TIMEOUT_MS, 10) || 120000,
+  PYTHON_CLOTH_TIMEOUT_MS: parseInt(process.env.PYTHON_CLOTH_TIMEOUT_MS, 10) || parseInt(process.env.PYTHON_SERVICE_TIMEOUT_MS, 10) || 120000,
+  PYTHON_JEWELRY_TIMEOUT_MS: parseInt(process.env.PYTHON_JEWELRY_TIMEOUT_MS, 10) || 900000,
 
   
   // Firebase Cloud Messaging (FCM) Configuration

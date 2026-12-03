@@ -8,7 +8,7 @@ let jewelleryAiWorker = null;
  * BullMQ processor: picks up each jewellery job and runs the AI pipeline.
  */
 const processJewelleryJob = async (job) => {
-  const { itemId, userId, file } = job.data;
+  const { itemId, userId, file, options } = job.data;
   console.log(`[BullMQ Worker] 🚀 Jewellery Job #${job.id} — Item: ${itemId} (Attempt ${job.attemptsMade + 1}/${job.opts.attempts})`);
 
   await job.updateProgress(20);
@@ -16,7 +16,7 @@ const processJewelleryJob = async (job) => {
 
   try {
     await job.updateProgress(30);
-    await runBackgroundJewelleryPipeline(itemId, userId, file);
+    await runBackgroundJewelleryPipeline(itemId, userId, file, options || {});
     await job.updateProgress(100);
     console.log(`[BullMQ Worker] ✅ Jewellery Job #${job.id} done — Item: ${itemId}`);
     return { success: true, itemId, processedAt: new Date().toISOString() };
@@ -44,7 +44,7 @@ const initJewelleryAiWorker = () => {
 
   jewelleryAiWorker = createWorker(JEWELLERY_AI_QUEUE_NAME, processJewelleryJob, {
     concurrency:  parseInt(process.env.JEWELLERY_AI_CONCURRENCY, 10) || 2,
-    lockDuration: 180_000, // 3 min — covers Python + Gemini round-trip
+    lockDuration: 960_000, // 16 min — covers 15 min native 2048x2048 Qwen GPU generation + Gemini round-trip
   });
 
   return jewelleryAiWorker;

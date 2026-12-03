@@ -7,7 +7,12 @@ const WardrobeItem = require('../wardrobe/wardrobeItem.model');
 const ApiError = require('../../utils/apiError');
 const aiVisionService = require('./aiVision.service');
 const { formatUploadUrl } = require('../../utils/url.util');
-const { PYTHON_SERVICE_URL, PYTHON_BG_REMOVAL_URL, PYTHON_SERVICE_TIMEOUT_MS } = require('../../config/env.config');
+const {
+  PYTHON_SERVICE_URL,
+  PYTHON_CLOTH_API_URL,
+  PYTHON_CLOTH_TIMEOUT_MS,
+  PYTHON_SERVICE_TIMEOUT_MS,
+} = require('../../config/env.config');
 
 /**
  * Deterministic SHA-256 canonical hash of original source image
@@ -50,85 +55,99 @@ const mapAiCategoryToDbCategory = (aiCategory) => {
   if (c.includes('shoe') || c.includes('footwear') || c.includes('sneaker') || c.includes('heel') || c.includes('sandal')) {
     return 'FOOTWEAR';
   }
-  if (c.includes('access') || c.includes('belt') || c.includes('bag') || c.includes('cap') || c.includes('hat') || c.includes('watch')) {
+  if (c === 'tie' || c.includes('necktie') || c.includes('access') || c.includes('belt') || c.includes('bag') || c.includes('cap') || c.includes('hat') || c.includes('watch')) {
     return 'ACCESSORIES';
   }
   return null;
 };
 
 /**
- * Calls Python AI Microservice for Person Parsing, Garment Splitting, and Inpainting
+ * Calls Python Cloth Studio API (POST /api/generate-cloth)
+ * Generates 1024x1024 white-background studio catalog PNG(s) from a clothing photo.
+ * Strictly rejects non-clothing/jewelry uploads with HTTP 422.
+ *
  * @param {string} imagePath Local path to original image file
- * @param {string} mode 'with_person' | 'without_person'
- * @returns {Promise<Array<{ localPath: string, url: string, filename: string, garmentType?: string, category?: string, title?: string, isFallback?: boolean }>>}
+ * @param {object|string} optionsOrMode Options object ({ targetGarment, customPrompt, itemCountOverride }) or legacy mode string
+ * @returns {Promise<Array<{ localPath: string, url: string, filename: string, garmentType?: string, category?: string, title?: string, presentationMode?: string, validationMetrics?: object, processingRoute?: string, isFallback?: boolean }>>}
  */
-const callPythonGarmentService = async (imagePath, mode = 'with_person') => {
+const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
   if (!fs.existsSync(imagePath)) {
     throw new ApiError(400, `Image file not found: ${imagePath}`);
   }
 
-  const normalizedMode = String(mode).toLowerCase().includes('without') ? 'without_person' : 'with_person';
-  const baseServiceUrl = (PYTHON_SERVICE_URL || 'https://bg.arangtik.com').replace(/\/+$/, '');
-  const bgRemovalUrl = (PYTHON_BG_REMOVAL_URL || 'https://bg.arangtik.com/api/background-removal').replace(/\/+$/, '');
+  const options = typeof optionsOrMode === 'string' ? { mode: optionsOrMode } : (optionsOrMode || {});
+  const rawBase = (PYTHON_SERVICE_URL || 'https://bg.arangtik.com')
+    .replace(/\/+$/, '')
+    .replace(/\/api\/(background-removal|generate-cloth|generate-jewelry)$/i, '');
+  const clothEndpoint = (PYTHON_CLOTH_API_URL || `${rawBase}/api/generate-cloth`).replace(/\/+$/, '');
+
   const fileName = path.basename(imagePath);
   const ext = path.extname(imagePath).toLowerCase();
   const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
   const fileBuffer = fs.readFileSync(imagePath);
 
-  // The unified Arangtik Garment AI pipeline handles both flat-lays and model-worn images
-  // Primary official endpoint is https://bg.arangtik.com/api/background-removal
-  const candidateEndpoints = [
-    bgRemovalUrl,
-    'https://bg.arangtik.com/api/background-removal',
-    `${baseServiceUrl.replace(/\/api\/background-removal$/i, '')}/api/background-removal`,
-    `${baseServiceUrl.replace(/\/api\/background-removal$/i, '')}/background-removal`,
-  ].filter(Boolean).filter((u, idx, arr) => arr.indexOf(u) === idx);
-
-  console.log(`[PythonGarmentAI] Calling Arangtik Garment AI (mode: ${normalizedMode}, endpoint: ${candidateEndpoints[0]}, file: ${fileName})`);
+  console.log(`[PythonClothAI] Calling Cloth API (${clothEndpoint}, file: ${fileName}, target_garment: ${options.targetGarment || 'all'})`);
 
   let response = null;
   let lastError = null;
 
-  for (const endpoint of candidateEndpoints) {
-    try {
-      const formData = new FormData();
-      const fileBlob = new Blob([fileBuffer], { type: mimeType });
-      // Official Arangtik Garment AI multipart specification
-      formData.append('file', fileBlob, fileName);
-      formData.append('image', fileBlob, fileName); // backward compatibility
-      formData.append('response_format', 'json');
-      formData.append('target_garment', 'all');
-      formData.append('mode', normalizedMode);
-      formData.append('type', normalizedMode);
-
-      const controller = new AbortController();
-      const configuredTimeout = parseInt(PYTHON_SERVICE_TIMEOUT_MS, 10);
-      const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 60000 ? configuredTimeout : 120000;
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (res.ok) {
-        response = res;
-        break;
-      } else {
-        const errText = await res.text().catch(() => '');
-        console.warn(`[PythonGarmentAI] Endpoint ${endpoint} returned HTTP ${res.status}: ${errText.slice(0, 150)}`);
-      }
-    } catch (err) {
-      lastError = err;
-      console.warn(`[PythonGarmentAI] Error calling ${endpoint}:`, err.message);
+  try {
+    const formData = new FormData();
+    const fileBlob = new Blob([fileBuffer], { type: mimeType });
+    formData.append('file', fileBlob, fileName);
+    formData.append('target_garment', options.targetGarment || 'all');
+    formData.append('include_base64', 'false');
+    formData.append('response_format', 'json');
+    if (options.customPrompt) {
+      formData.append('custom_prompt', String(options.customPrompt));
     }
+    if (options.itemCountOverride !== undefined && options.itemCountOverride !== null && options.itemCountOverride !== '') {
+      formData.append('item_count_override', String(options.itemCountOverride));
+    }
+
+    const controller = new AbortController();
+    const configuredTimeout = parseInt(PYTHON_CLOTH_TIMEOUT_MS || PYTHON_SERVICE_TIMEOUT_MS, 10);
+    const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 30000 ? configuredTimeout : 120000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const res = await fetch(clothEndpoint, {
+      method: 'POST',
+      body: formData,
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (res.status === 422) {
+      let detailMsg = 'Non-clothing upload rejected by Cloth API (HTTP 422).';
+      try {
+        const errJson = await res.json();
+        if (errJson?.detail) detailMsg = errJson.detail;
+      } catch (_) {
+        const errText = await res.text().catch(() => '');
+        if (errText) detailMsg = errText.slice(0, 300);
+      }
+      const valErr = new ApiError(422, detailMsg);
+      valErr.isValidationError = true;
+      throw valErr;
+    }
+
+    if (res.ok) {
+      response = res;
+    } else {
+      const errText = await res.text().catch(() => '');
+      console.warn(`[PythonClothAI] Endpoint ${clothEndpoint} returned HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    }
+  } catch (err) {
+    if (err.isValidationError || err.statusCode === 422) {
+      throw err;
+    }
+    lastError = err;
+    console.warn(`[PythonClothAI] Error calling ${clothEndpoint}:`, err.message);
   }
 
   // Graceful fallback if Python service is offline / unreachable during development
   if (!response) {
-    console.warn(`[PythonGarmentAI] Python service unreachable at ${candidateEndpoints[0]} (${lastError?.message || 'Check connection'}). Fallback to original image.`);
+    console.warn(`[PythonClothAI] Python service unreachable at ${clothEndpoint} (${lastError?.message || 'Check connection'}). Fallback to original image.`);
     return [
       {
         localPath: imagePath,
@@ -166,12 +185,13 @@ const callPythonGarmentService = async (imagePath, mode = 'with_person') => {
   try {
     const jsonResult = await response.json();
     const items = jsonResult.garments || jsonResult.items || jsonResult.images || jsonResult.results || [];
+    const processingRoute = jsonResult.processing_route || null;
     const processedList = [];
 
     if (Array.isArray(items) && items.length > 0) {
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        const base64Data = it.image || it.imageBase64 || it.data || (typeof it === 'string' ? it : null);
+        const base64Data = it.output_png_base64 || it.image || it.imageBase64 || it.data || (typeof it === 'string' ? it : null);
         const aiTitle = it.title || it.recognized_label || it.name || null;
         const rawAiCategory = it.category || it.garmentType || it.type || it.label || null;
         const mappedDbCategory = mapAiCategoryToDbCategory(rawAiCategory);
@@ -191,10 +211,16 @@ const callPythonGarmentService = async (imagePath, mode = 'with_person') => {
             garmentType,
             category: mappedDbCategory,
             title: aiTitle,
+            presentationMode: it.presentation_mode || null,
+            validationMetrics: it.validation_metrics || null,
+            processingRoute,
           });
-        } else if (it.url || it.imageUrl || it.output_png_url || it.png_url || it.output_url) {
-          const rawUrl = it.output_png_url || it.png_url || it.output_url || it.imageUrl || it.url;
-          const fullUrl = rawUrl.startsWith('http') ? rawUrl : `https://bg.arangtik.com${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+        } else if (it.output_png_url || it.url || it.imageUrl || it.png_url || it.output_url) {
+          const rawUrl = it.output_png_url || it.url || it.png_url || it.output_url || it.imageUrl;
+          let fullUrl = rawUrl.startsWith('http') ? rawUrl : `${rawBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+          if (!rawBase.includes('127.0.0.1') && !rawBase.includes('localhost')) {
+            fullUrl = fullUrl.replace(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i, rawBase);
+          }
           let savedLocalPath = null;
           let savedFilename = path.basename(fullUrl);
 
@@ -209,7 +235,7 @@ const callPythonGarmentService = async (imagePath, mode = 'with_person') => {
               savedFilename = outName;
             }
           } catch (dlErr) {
-            console.warn(`[PythonGarmentAI] Could not download remote cutout from ${fullUrl}:`, dlErr.message);
+            console.warn(`[PythonClothAI] Could not download remote cutout from ${fullUrl}:`, dlErr.message);
           }
 
           processedList.push({
@@ -219,6 +245,9 @@ const callPythonGarmentService = async (imagePath, mode = 'with_person') => {
             garmentType,
             category: mappedDbCategory,
             title: aiTitle,
+            presentationMode: it.presentation_mode || null,
+            validationMetrics: it.validation_metrics || null,
+            processingRoute,
           });
         }
       }
@@ -246,7 +275,7 @@ const callPythonGarmentService = async (imagePath, mode = 'with_person') => {
       } else {
         const rawSingleUrl = jsonResult.output_png_url || jsonResult.png_url || jsonResult.output_url || jsonResult.imageUrl || jsonResult.url;
         if (rawSingleUrl) {
-          const fullSingleUrl = rawSingleUrl.startsWith('http') ? rawSingleUrl : `https://bg.arangtik.com${rawSingleUrl.startsWith('/') ? '' : '/'}${rawSingleUrl}`;
+          const fullSingleUrl = rawSingleUrl.startsWith('http') ? rawSingleUrl : `${rawBase}${rawSingleUrl.startsWith('/') ? '' : '/'}${rawSingleUrl}`;
           let savedLocalPath = null;
           let savedFilename = path.basename(fullSingleUrl);
 
@@ -312,8 +341,13 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
   console.log(`[BackgroundWorker] Starting clothing processing for itemId: ${itemId}, mode: ${mode}`);
 
   try {
-    // 1. Send image to Python for parsing, splitting & inpainting
-    const processedGarments = await callPythonGarmentService(file.path, mode);
+    // 1. Send image to Python Cloth Studio API (/api/generate-cloth)
+    const processedGarments = await callPythonGarmentService(file.path, {
+      mode,
+      targetGarment: options.targetGarment || options.target_garment || 'all',
+      customPrompt: options.customPrompt || options.custom_prompt || null,
+      itemCountOverride: options.itemCountOverride ?? options.item_count_override ?? null,
+    });
     const primaryGarment = processedGarments[0] || {
       localPath: file.path,
       url: originalImageUrl,
@@ -427,6 +461,7 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
     console.error(`❌ [BackgroundWorker] Failed to process item ${itemId}: ${err.message}`);
     await WardrobeItem.findByIdAndUpdate(itemId, {
       processingStatus: 'FAILED',
+      failureReason: err.message || 'Cloth AI processing failed',
       name: options.name || 'Dress Item',
       category: options.category || 'UPPER_WEAR',
     });
