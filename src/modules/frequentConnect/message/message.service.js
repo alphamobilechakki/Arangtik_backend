@@ -165,12 +165,107 @@ class MessageService {
       message.status = 'DELIVERED';
     }
 
+    // Start auto-delete countdown once all recipients have seen the message
+    const allRecipientsSeen =
+      message.recipientStatuses.length > 0 &&
+      message.recipientStatuses.every((rs) => Boolean(rs.seenAt));
+
+    if (allRecipientsSeen && !message.expiresAt) {
+      const conv = await Conversation.findById(message.conversationId)
+        .select('autoDeleteMode autoDelete autoDeleteMinutes participants')
+        .lean();
+      if (conv) {
+        const effective = await conversationService.resolveEffectiveAutoDelete(conv);
+        if (effective.enabled && effective.minutes) {
+          message.expiresAt = new Date(now.getTime() + effective.minutes * 60 * 1000);
+        }
+      }
+    }
+
     await message.save();
 
     return {
       messageId: message._id,
       status: message.status,
       recipientStatuses: message.recipientStatuses,
+      expiresAt: message.expiresAt,
+    };
+  }
+
+  /**
+   * Bulk-mark all unread messages in a conversation as SEEN for a user
+   */
+  async markConversationAsSeen(conversationId, userId) {
+    const conversation = await conversationService.getConversationById(conversationId, userId);
+    const now = new Date();
+
+    const unreadMessages = await Message.find({
+      conversationId,
+      recipientStatuses: {
+        $elemMatch: {
+          userId,
+          seenAt: null,
+        },
+      },
+    });
+
+    if (!unreadMessages || unreadMessages.length === 0) {
+      return { conversationId, updatedCount: 0, messageIds: [] };
+    }
+
+    const effective = await conversationService.resolveEffectiveAutoDelete(conversation);
+    const updatedMessageIds = [];
+
+    for (const message of unreadMessages) {
+      const recipientEntry = message.recipientStatuses.find(
+        (rs) => rs.userId.toString() === userId.toString()
+      );
+      if (!recipientEntry || recipientEntry.seenAt) continue;
+
+      recipientEntry.seenAt = now;
+      recipientEntry.statusAt = now;
+      if (recipientEntry.status === 'SENT' || recipientEntry.status === 'DELIVERED') {
+        recipientEntry.status = 'SEEN';
+      }
+
+      const allStatuses = message.recipientStatuses.map((rs) => rs.status);
+      if (allStatuses.every((s) => s === 'PLAYED')) {
+        message.status = 'PLAYED';
+      } else if (allStatuses.some((s) => s === 'SEEN' || s === 'PLAYED')) {
+        message.status = 'SEEN';
+      }
+
+      const allRecipientsSeen =
+        message.recipientStatuses.length > 0 &&
+        message.recipientStatuses.every((rs) => Boolean(rs.seenAt));
+
+      if (allRecipientsSeen && effective.enabled && effective.minutes && !message.expiresAt) {
+        message.expiresAt = new Date(now.getTime() + effective.minutes * 60 * 1000);
+      }
+
+      await message.save();
+      updatedMessageIds.push(message._id);
+
+      try {
+        const { getIO } = require('../../../config/socket.config');
+        const io = getIO();
+        io.of('/fc').to(`conversation:${conversationId}`).emit('message-status-update', {
+          messageId: message._id,
+          conversationId,
+          userId,
+          status: 'SEEN',
+          recipientStatuses: message.recipientStatuses,
+          expiresAt: message.expiresAt,
+        });
+      } catch (wsErr) {
+        // Non-fatal if socket is not initialized
+      }
+    }
+
+    return {
+      conversationId,
+      updatedCount: updatedMessageIds.length,
+      messageIds: updatedMessageIds,
     };
   }
 

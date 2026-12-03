@@ -151,6 +151,33 @@ class AuthController {
     const result = await authService.updateProfileImage(req.user.id, imagePath, file.path);
     return ApiResponse.success(res, result, 'Profile image uploaded and reference face biometric registered successfully');
   });
+
+  /**
+   * @desc    Get user's top-level Frequent Connect 15-minute auto-delete setting
+   * @route   GET /api/auth/fc-auto-delete
+   * @access  Private
+   */
+  getFcAutoDeleteSetting = asyncHandler(async (req, res) => {
+    const result = await authService.getFcAutoDeleteSetting(req.user.id);
+    return ApiResponse.success(res, result, 'User auto-delete setting retrieved successfully');
+  });
+
+  /**
+   * @desc    Toggle user's top-level Frequent Connect 15-minute auto-delete (ON / OFF)
+   * @route   PATCH /api/auth/fc-auto-delete
+   * @access  Private
+   */
+  updateFcAutoDeleteSetting = asyncHandler(async (req, res) => {
+    const { autoDeleteEnabled } = req.body || {};
+    const result = await authService.updateFcAutoDeleteSetting(req.user.id, autoDeleteEnabled);
+    return ApiResponse.success(
+      res,
+      result,
+      result.autoDeleteEnabled
+        ? 'Top-level 15-minute auto-delete enabled for default chats'
+        : 'Top-level 15-minute auto-delete disabled for default chats'
+    );
+  });
 }
 
 module.exports = new AuthController();

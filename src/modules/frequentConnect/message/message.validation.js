@@ -44,6 +44,37 @@ const validateUpdateStatus = (body) => {
 };
 
 /**
+ * Validate conversation auto-delete timer settings
+ */
+const validateAutoDeleteSettings = (body = {}) => {
+  const { autoDelete, autoDeleteMinutes, autoDeleteMode } = body;
+
+  if (autoDelete !== undefined && typeof autoDelete !== 'boolean') {
+    throw new ApiError(400, 'autoDelete must be a boolean');
+  }
+
+  if (autoDeleteMode !== undefined) {
+    const validModes = ['INHERIT', 'CUSTOM', 'OFF'];
+    if (!validModes.includes(String(autoDeleteMode).toUpperCase())) {
+      throw new ApiError(
+        400,
+        `autoDeleteMode must be one of: ${validModes.join(', ')}`
+      );
+    }
+  }
+
+  if (autoDeleteMinutes !== undefined) {
+    const mins = Number(autoDeleteMinutes);
+    if (!Number.isInteger(mins) || mins < 0 || mins > 43200) {
+      throw new ApiError(
+        400,
+        'autoDeleteMinutes must be an integer between 0 (Off) and 43200 (30 days)'
+      );
+    }
+  }
+};
+
+/**
  * Sanitize text against common injection / script injection
  */
 const sanitizeMessageContent = (text) => {
@@ -57,5 +88,6 @@ module.exports = {
   validateCreateConversation,
   validateSendMessage,
   validateUpdateStatus,
+  validateAutoDeleteSettings,
   sanitizeMessageContent,
 };

@@ -28,4 +28,8 @@ const {
 router.post('/device-token', protect, validateRegisterToken, notificationController.registerDeviceToken);
 router.delete('/device-token', protect, validateRemoveToken, notificationController.removeDeviceToken);
 
+// User-level Frequent Connect 15-minute auto-delete setting (Top Level ON/OFF)
+router.get('/fc-auto-delete', protect, authController.getFcAutoDeleteSetting);
+router.patch('/fc-auto-delete', protect, authController.updateFcAutoDeleteSetting);
+
 module.exports = router;

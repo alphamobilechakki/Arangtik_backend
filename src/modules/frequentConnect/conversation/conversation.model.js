@@ -45,10 +45,22 @@ const conversationSchema = new mongoose.Schema(
         default: null,
       },
     },
+    autoDeleteMode: {
+      type: String,
+      enum: ['INHERIT', 'CUSTOM', 'OFF'],
+      default: 'INHERIT',
+      index: true,
+    },
     autoDelete: {
       type: Boolean,
       default: true,
       index: true,
+    },
+    autoDeleteMinutes: {
+      type: Number,
+      default: 15,
+      min: 1,
+      max: 43200,
     },
   },
   { timestamps: true }

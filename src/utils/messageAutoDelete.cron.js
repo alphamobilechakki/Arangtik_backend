@@ -4,89 +4,181 @@ const Message = require('../modules/frequentConnect/message/message.model');
 const Conversation = require('../modules/frequentConnect/conversation/conversation.model');
 const fcAuditLogService = require('../modules/frequentConnect/audit/fcAuditLog.service');
 
-const AUTO_DELETE_MINUTES = 15;
+const DEFAULT_AUTO_DELETE_MINUTES = 15;
 let cronInterval = null;
 
 /**
- * Execute auto-delete cycle (conversation-level):
- * 1. Find conversations with autoDelete: true (default is false / chats are saved)
- * 2. In those conversations, find messages where all recipients have seenAt + 15 min <= now
- * 3. Exempt bookmarked/saved messages (savedBy.length > 0 or recipient.isSaved)
- * 4. Delete physical voice file from disk (if any)
- * 5. Permanently remove the message document from the database (Hard Delete)
- * 6. Update conversation.lastMessage if needed
- * 7. Broadcast message-deleted over socket and record audit log
+ * Delete physical voice file from disk if present
+ */
+const deleteVoiceFileIfExists = (voiceUrl) => {
+  if (!voiceUrl) return;
+  try {
+    const urlPath = voiceUrl.split('?')[0];
+    const filename = path.basename(urlPath);
+    const voiceDir = path.resolve(process.cwd(), 'uploads/voice');
+    const filePath = path.join(voiceDir, filename);
+
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      console.log(`[Auto-Delete]: Removed voice file ${filename}`);
+    }
+  } catch (fileErr) {
+    console.warn('[Auto-Delete]: Error deleting physical voice file:', fileErr.message);
+  }
+};
+
+/**
+ * Execute auto-delete cycle:
+ * 1. Find messages whose per-conversation seen countdown (expiresAt <= now) has elapsed
+ *    (plus any legacy seen messages without expiresAt in autoDelete: true conversations)
+ * 2. Delete physical voice file (if any) and hard-delete the message
+ * 3. Broadcast message-deleted & record audit log
+ * 4. For affected conversations: if 0 messages remain in a DIRECT auto-delete chat,
+ *    delete the conversation and notify participants; otherwise update lastMessage.
  */
 const runAutoDeleteCycle = async () => {
   try {
-    const autoDeleteConvs = await Conversation.find({ autoDelete: true })
-      .select('_id')
-      .lean();
+    const now = new Date();
+    const expiredMap = new Map();
 
-    if (!autoDeleteConvs || autoDeleteConvs.length === 0) {
-      return;
+    // Primary O(1) indexed query: messages with expiresAt <= now
+    const scheduledMessages = await Message.find({
+      expiresAt: { $ne: null, $lte: now },
+    }).limit(200);
+
+    for (const msg of scheduledMessages) {
+      expiredMap.set(msg._id.toString(), msg);
     }
 
-    const autoDeleteConvIds = autoDeleteConvs.map((c) => c._id);
-    const cutoffTime = new Date(Date.now() - AUTO_DELETE_MINUTES * 60 * 1000);
+    // Legacy fallback: seen messages without expiresAt in autoDelete: true conversations
+    const autoDeleteConvs = await Conversation.find({ autoDelete: true })
+      .select('_id autoDeleteMinutes')
+      .lean();
 
-    const candidateMessages = await Message.find({
-      conversationId: { $in: autoDeleteConvIds },
-      recipientStatuses: {
-        $elemMatch: {
-          seenAt: { $ne: null, $lte: cutoffTime },
+    if (autoDeleteConvs.length > 0) {
+      const convDurationMap = new Map();
+      let minCutoffMs = Infinity;
+
+      for (const c of autoDeleteConvs) {
+        const mins = Number(c.autoDeleteMinutes) > 0 ? Number(c.autoDeleteMinutes) : DEFAULT_AUTO_DELETE_MINUTES;
+        const cutoff = new Date(now.getTime() - mins * 60 * 1000);
+        convDurationMap.set(c._id.toString(), cutoff);
+        if (cutoff.getTime() < minCutoffMs) {
+          minCutoffMs = cutoff.getTime();
+        }
+      }
+
+      const legacyCandidates = await Message.find({
+        conversationId: { $in: autoDeleteConvs.map((c) => c._id) },
+        expiresAt: null,
+        recipientStatuses: {
+          $elemMatch: {
+            seenAt: { $ne: null, $lte: new Date(now.getTime() - 60 * 1000) },
+          },
         },
-      },
-    }).limit(100);
+      }).limit(100);
 
-    if (!candidateMessages || candidateMessages.length === 0) {
+      for (const msg of legacyCandidates) {
+        if (expiredMap.has(msg._id.toString())) continue;
+        const cutoff = convDurationMap.get(msg.conversationId.toString());
+        if (!cutoff) continue;
+
+        const allSeenPastCutoff =
+          Array.isArray(msg.recipientStatuses) &&
+          msg.recipientStatuses.length > 0 &&
+          msg.recipientStatuses.every((rs) => rs.seenAt && rs.seenAt <= cutoff);
+
+        if (allSeenPastCutoff) {
+          expiredMap.set(msg._id.toString(), msg);
+        }
+      }
+    }
+
+    if (expiredMap.size === 0) {
       return;
     }
 
     let messagesDeletedCount = 0;
+    const affectedConversationIds = new Set();
 
-    for (const msg of candidateMessages) {
-      const allRecipientsSeenPastCutoff =
-        Array.isArray(msg.recipientStatuses) &&
-        msg.recipientStatuses.length > 0 &&
-        msg.recipientStatuses.every((rs) => rs.seenAt && rs.seenAt <= cutoffTime);
+    let io = null;
+    try {
+      const { getIO } = require('../config/socket.config');
+      io = getIO();
+    } catch (wsErr) {
+      // Socket may not be active in non-server contexts
+    }
 
-      if (!allRecipientsSeenPastCutoff) {
-        continue;
-      }
-
-
-
-      // If message was a voice message, delete physical audio file from disk
-      if (msg.voiceUrl) {
-        try {
-          const urlPath = msg.voiceUrl.split('?')[0];
-          const filename = path.basename(urlPath);
-          const voiceDir = path.resolve(process.cwd(), 'uploads/voice');
-          const filePath = path.join(voiceDir, filename);
-
-          if (fs.existsSync(filePath)) {
-            fs.unlinkSync(filePath);
-            console.log(`[Auto-Delete]: Removed voice file ${filename}`);
-          }
-        } catch (fileErr) {
-          console.warn('[Auto-Delete]: Error deleting physical voice file:', fileErr.message);
-        }
-      }
-
-      // Permanently remove message from database (Hard Delete)
+    for (const msg of expiredMap.values()) {
+      deleteVoiceFileIfExists(msg.voiceUrl);
       await Message.deleteOne({ _id: msg._id });
       messagesDeletedCount++;
+      affectedConversationIds.add(msg.conversationId.toString());
 
-      // Update conversation's lastMessage if the deleted message was the lastMessage
+      if (io) {
+        io.of('/fc').to(`conversation:${msg.conversationId}`).emit('message-deleted', {
+          messageId: msg._id,
+          conversationId: msg.conversationId,
+          reason: 'AUTO_DELETE_TIMER',
+        });
+      }
+
+      fcAuditLogService.logEvent({
+        eventCategory: 'AUTO_DELETE',
+        action: 'AUTO_DELETE_SCRUBBED',
+        conversationId: msg.conversationId,
+        targetType: 'MESSAGE',
+        targetId: msg._id,
+        metadata: {
+          deletedMessageId: msg._id,
+          type: msg.type,
+          hadVoice: !!msg.voiceUrl,
+        },
+      });
+    }
+
+    // Update or delete affected conversations
+    for (const convId of affectedConversationIds) {
       try {
-        const conv = await Conversation.findById(msg.conversationId);
-        if (conv && conv.lastMessage?.messageId?.toString() === msg._id.toString()) {
-          const latestRemaining = await Message.findOne({ conversationId: msg.conversationId }).sort({ createdAt: -1 });
+        const conv = await Conversation.findById(convId);
+        if (!conv) continue;
+
+        const remainingCount = await Message.countDocuments({ conversationId: conv._id });
+        const conversationService = require('../modules/frequentConnect/conversation/conversation.service');
+        const effective = await conversationService.resolveEffectiveAutoDelete(conv);
+
+        if (remainingCount === 0 && effective.enabled && conv.type === 'DIRECT') {
+          const participantIds = (conv.participants || []).map((p) => p.toString());
+          const durationMinutes = effective.minutes || DEFAULT_AUTO_DELETE_MINUTES;
+
+          await Conversation.deleteOne({ _id: conv._id });
+
+          if (io) {
+            const payload = {
+              conversationId: conv._id,
+              reason: 'AUTO_DELETE_EXPIRED',
+              durationMinutes,
+            };
+            io.of('/fc').to(`conversation:${conv._id}`).emit('conversation-deleted', payload);
+            for (const pid of participantIds) {
+              io.of('/fc').to(`user:${pid}`).emit('conversation-deleted', payload);
+            }
+          }
+
+          fcAuditLogService.logEvent({
+            eventCategory: 'AUTO_DELETE',
+            action: 'CONVERSATION_AUTO_DELETED',
+            conversationId: conv._id,
+            targetType: 'CONVERSATION',
+            targetId: conv._id,
+            metadata: { durationMinutes },
+          });
+        } else {
+          const latestRemaining = await Message.findOne({ conversationId: conv._id }).sort({ createdAt: -1 });
           if (latestRemaining) {
             conv.lastMessage = {
               messageId: latestRemaining._id,
-              content: latestRemaining.content,
+              content: latestRemaining.type === 'TEXT' ? latestRemaining.content : `[${latestRemaining.type}]`,
               senderId: latestRemaining.senderId,
               type: latestRemaining.type,
               sentAt: latestRemaining.createdAt,
@@ -102,41 +194,14 @@ const runAutoDeleteCycle = async () => {
           }
           await conv.save();
         }
-      } catch (lastMsgErr) {
-        // Non-fatal
+      } catch (convErr) {
+        console.warn('[Auto-Delete]: Error updating/cleaning conversation:', convErr.message);
       }
-
-      // Broadcast real-time deletion over Socket.IO if available
-      try {
-        const { getIO } = require('../config/socket.config');
-        const io = getIO();
-        io.of('/fc').to(`conversation:${msg.conversationId}`).emit('message-deleted', {
-          messageId: msg._id,
-          conversationId: msg.conversationId,
-          reason: 'AUTO_DELETE_15M',
-        });
-      } catch (wsErr) {
-        // Socket may not be active in non-server contexts
-      }
-
-      // Record audit log
-      fcAuditLogService.logEvent({
-        eventCategory: 'AUTO_DELETE',
-        action: 'AUTO_DELETE_SCRUBBED',
-        conversationId: msg.conversationId,
-        targetType: 'MESSAGE',
-        targetId: msg._id,
-        metadata: {
-          deletedMessageId: msg._id,
-          type: msg.type,
-          hadVoice: !!msg.voiceUrl,
-        },
-      });
     }
 
     if (messagesDeletedCount > 0) {
       console.log(
-        `[Message Auto-Delete]: Permanently deleted ${messagesDeletedCount} messages from auto-delete conversations.`
+        `[Message Auto-Delete]: Permanently deleted ${messagesDeletedCount} messages across ${affectedConversationIds.size} conversation(s).`
       );
     }
   } catch (error) {
@@ -145,9 +210,9 @@ const runAutoDeleteCycle = async () => {
 };
 
 /**
- * Start recurring auto-delete timer (runs every 60 seconds)
+ * Start recurring auto-delete timer (runs every 30 seconds)
  */
-const startAutoDeleteCron = (intervalMs = 60000) => {
+const startAutoDeleteCron = (intervalMs = 30000) => {
   if (cronInterval) {
     clearInterval(cronInterval);
   }
@@ -156,7 +221,7 @@ const startAutoDeleteCron = (intervalMs = 60000) => {
   setTimeout(runAutoDeleteCycle, 5000);
 
   cronInterval = setInterval(runAutoDeleteCycle, intervalMs);
-  console.log('⏰ Frequent Connect: 15-Minute Auto-Delete scheduler active (runs every 60s)');
+  console.log('⏰ Frequent Connect: Custom Auto-Delete scheduler active (runs every 30s)');
   return cronInterval;
 };
 

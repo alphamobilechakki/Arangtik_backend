@@ -2605,12 +2605,54 @@ paths:
                     example: Operation completed successfully
                   data:
                     $ref: "#/components/schemas/FCConversation"
+  "/auth/fc-auto-delete":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get User Top-Level 15-Minute Auto-Delete Setting
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: User auto-delete setting retrieved successfully
+    patch:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Toggle User Top-Level 15-Minute Auto-Delete (ON/OFF)
+      description: Sets the global 15-minute auto-delete preference for INHERIT conversations. Does not override conversations with CUSTOM or OFF settings.
+      security:
+        - BearerAuth: []
+      requestBody:
+        content:
+          "application/json":
+            schema:
+              type: object
+              required:
+                - autoDeleteEnabled
+              properties:
+                autoDeleteEnabled:
+                  type: boolean
+                  example: true
+      responses:
+        200:
+          description: User top-level auto-delete setting updated successfully
+  "/fc/conversations/auto-delete-presets":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get Auto-Delete Timer Presets
+      description: Returns preset auto-delete timer options (5 min, 15 min default, 1 hour, 24 hours, Off) for conversation settings UI.
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Auto-delete presets retrieved successfully
   "/fc/conversations/{id}/auto-delete":
     patch:
       tags:
         - "Frequent Connect (Clusters & Messaging)"
-      summary: Toggle or Set 15-Minute Auto-Delete on Conversation
-      description: Enables or disables the 15-minute message self-destruction feature for the conversation. When enabled, messages seen by all recipients past 15 minutes are permanently deleted and audio files removed from disk.
+      summary: Customize Auto-Delete Timer on Conversation (Default 15m After Seen)
+      description: Enables, disables, or customizes the per-conversation auto-delete timer in minutes (1–43200, default 15). Countdown starts only after all recipients have seen the message. When a DIRECT conversation reaches 0 remaining messages, the conversation itself is deleted.
       security:
         - BearerAuth: []
       parameters:
@@ -2626,10 +2668,24 @@ paths:
             schema:
               type: object
               properties:
+                autoDeleteMode:
+                  type: string
+                  enum:
+                    - INHERIT
+                    - CUSTOM
+                    - OFF
+                  description: Conversation-level override mode (CUSTOM and OFF override user top-level 15m setting).
+                  example: CUSTOM
                 autoDelete:
                   type: boolean
-                  description: Optional explicit boolean flag. If omitted, toggles current state.
+                  description: Optional boolean flag. Setting autoDeleteMinutes >= 1 enables it; 0 disables it.
                   example: true
+                autoDeleteMinutes:
+                  type: integer
+                  minimum: 0
+                  maximum: 43200
+                  description: Custom auto-delete duration in minutes after seen (0 = Off, 1–43200 = minutes, default 15).
+                  example: 5
       responses:
         200:
           description: Auto-delete setting updated successfully
@@ -2646,16 +2702,40 @@ paths:
                     example: true
                   message:
                     type: string
-                    example: Conversation auto-delete enabled (messages delete 15m after seen)
+                    example: Conversation auto-delete enabled (messages delete 5m after seen)
                   data:
                     type: object
                     properties:
                       conversationId:
                         type: string
                         example: 6735fa026ba477c7d42cfb82
+                      autoDeleteMode:
+                        type: string
+                        example: CUSTOM
                       autoDelete:
                         type: boolean
                         example: true
+                      autoDeleteMinutes:
+                        type: integer
+                        example: 5
+  "/fc/conversations/{id}/seen":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Mark All Unread Messages in Conversation as Seen
+      description: Bulk-marks unread messages as SEEN for the authenticated user and starts the auto-delete countdown (expiresAt) for messages seen by all recipients.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Conversation ID
+      responses:
+        200:
+          description: Conversation marked as seen
   "/fc/conversations/{id}/messages":
     post:
       tags:
@@ -5986,6 +6066,22 @@ components:
           type: array
           items:
             type: string
+        autoDeleteMode:
+          type: string
+          enum:
+            - INHERIT
+            - CUSTOM
+            - OFF
+          default: INHERIT
+          example: INHERIT
+        autoDelete:
+          type: boolean
+          default: true
+          example: true
+        autoDeleteMinutes:
+          type: integer
+          default: 15
+          example: 15
     FCMessage:
       type: object
       properties:
@@ -6008,6 +6104,10 @@ components:
         isSaved:
           type: boolean
           example: false
+        expiresAt:
+          type: string
+          format: "date-time"
+          nullable: true
         createdAt:
           type: string
           format: "date-time"

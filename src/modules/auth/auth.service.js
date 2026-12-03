@@ -572,6 +572,92 @@ class AuthService {
         profileImage: user.profileImage,
       };
     }
+
+  /**
+   * Get user's top-level Frequent Connect 15-minute auto-delete setting
+   */
+  async getFcAutoDeleteSetting(userId) {
+    const user = await User.findById(userId).select('fcSettings').lean();
+    if (!user) {
+      throw new ApiError(404, 'User not found');
+    }
+
+    const autoDeleteEnabled = user.fcSettings?.autoDeleteEnabled !== false;
+    return {
+      autoDeleteEnabled,
+      defaultMinutes: 15,
+    };
+  }
+
+  /**
+   * Update user's top-level Frequent Connect 15-minute auto-delete setting (ON / OFF).
+   * Only affects conversations in INHERIT mode; CUSTOM and OFF conversations keep higher priority.
+   */
+  async updateFcAutoDeleteSetting(userId, autoDeleteEnabled) {
+    if (typeof autoDeleteEnabled !== 'boolean') {
+      throw new ApiError(400, 'autoDeleteEnabled must be a boolean');
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $set: { 'fcSettings.autoDeleteEnabled': autoDeleteEnabled } },
+      { new: true }
+    ).select('fcSettings');
+
+    if (!user) {
+      throw new ApiError(404, 'User not found');
+    }
+
+    const Conversation = require('../frequentConnect/conversation/conversation.model');
+    const Message = require('../frequentConnect/message/message.model');
+    const conversationService = require('../frequentConnect/conversation/conversation.service');
+
+    const inheritConvs = await Conversation.find({
+      participants: userId,
+      $or: [{ autoDeleteMode: 'INHERIT' }, { autoDeleteMode: { $exists: false } }],
+    });
+
+    let io = null;
+    try {
+      const { getIO } = require('../../config/socket.config');
+      io = getIO();
+    } catch (wsErr) {
+      // Non-fatal if socket is not initialized
+    }
+
+    let updatedInheritConversations = 0;
+
+    for (const conv of inheritConvs) {
+      const effective = await conversationService.resolveEffectiveAutoDelete(conv);
+      conv.autoDelete = effective.enabled;
+      conv.autoDeleteMinutes = 15;
+      await conv.save();
+      updatedInheritConversations++;
+
+      if (!effective.enabled) {
+        await Message.updateMany(
+          { conversationId: conv._id, expiresAt: { $ne: null } },
+          { $set: { expiresAt: null } }
+        );
+      }
+
+      if (io) {
+        io.of('/fc').to(`conversation:${conv._id}`).emit('conversation-updated', {
+          conversationId: conv._id,
+          autoDelete: conv.autoDelete,
+          autoDeleteMinutes: conv.autoDeleteMinutes,
+          autoDeleteMode: 'INHERIT',
+          effectiveAutoDelete: effective,
+        });
+      }
+    }
+
+    return {
+      autoDeleteEnabled: user.fcSettings.autoDeleteEnabled,
+      defaultMinutes: 15,
+      updatedInheritConversations,
+    };
+  }
   }
 
 module.exports = new AuthService();

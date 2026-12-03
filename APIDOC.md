@@ -643,6 +643,120 @@ On completion:
 
 ---
 
+### 2.9. Get User Top-Level Frequent Connect Auto-Delete Setting
+*Retrieves the user's global (Top-Level) 15-minute Frequent Connect auto-delete setting. Applies to all conversations in `INHERIT` mode unless overridden at the conversation level.*
+
+- **Method**: `GET`
+- **Full Endpoint**: `/api/auth/fc-auto-delete`
+- **Access**: `Protected` (Requires Bearer Token)
+- **Headers**:
+  ```http
+  Authorization: Bearer <JWT_ACCESS_TOKEN>
+  ```
+
+#### Response Cycle
+
+##### HTTP 200 OK (Tested)
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "User auto-delete setting retrieved successfully",
+  "data": {
+    "autoDeleteEnabled": true,
+    "defaultMinutes": 15
+  }
+}
+```
+
+##### HTTP 401 Unauthorized
+```json
+{
+  "statusCode": 401,
+  "success": false,
+  "message": "Not authorized, no token provided",
+  "errors": []
+}
+```
+
+---
+
+### 2.10. Toggle User Top-Level Frequent Connect Auto-Delete Setting
+*Enables or disables the user's global (Top-Level) 15-minute auto-delete preference (`ON` / `OFF`). Syncs all `INHERIT` conversations for the user and broadcasts `conversation-updated` over Socket.IO (`/fc`), while leaving `CUSTOM` and `OFF` conversation overrides untouched.*
+
+- **Method**: `PATCH`
+- **Full Endpoint**: `/api/auth/fc-auto-delete`
+- **Access**: `Protected` (Requires Bearer Token)
+- **Headers**:
+  ```http
+  Authorization: Bearer <JWT_ACCESS_TOKEN>
+  Content-Type: application/json
+  ```
+
+#### Request Body
+| Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `autoDeleteEnabled` | `boolean` | **Yes** | `true` to enable 15-minute auto-delete for `INHERIT` chats, `false` to disable. |
+
+##### Request Example
+```json
+{
+  "autoDeleteEnabled": false
+}
+```
+
+#### Response Cycle
+
+##### HTTP 200 OK — Enabled (Tested)
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "Top-level 15-minute auto-delete enabled for default chats",
+  "data": {
+    "autoDeleteEnabled": true,
+    "defaultMinutes": 15,
+    "updatedInheritConversations": 2
+  }
+}
+```
+
+##### HTTP 200 OK — Disabled (Tested)
+```json
+{
+  "statusCode": 200,
+  "success": true,
+  "message": "Top-level 15-minute auto-delete disabled for default chats",
+  "data": {
+    "autoDeleteEnabled": false,
+    "defaultMinutes": 15,
+    "updatedInheritConversations": 2
+  }
+}
+```
+
+##### HTTP 400 Bad Request
+```json
+{
+  "statusCode": 400,
+  "success": false,
+  "message": "autoDeleteEnabled must be a boolean",
+  "errors": []
+}
+```
+
+##### HTTP 401 Unauthorized
+```json
+{
+  "statusCode": 401,
+  "success": false,
+  "message": "Not authorized, no token provided",
+  "errors": []
+}
+```
+
+---
+
 ## 3. Quick Reference Table
 
 | Method | Endpoint | Access | Short Description |
@@ -658,6 +772,8 @@ On completion:
 | `POST` | `/api/auth/profile-image` | Protected | Upload profile photo & extract 128-d reference face biometric |
 | `POST` | `/api/auth/device-token` | Protected | Register FCM device token for push notifications |
 | `DELETE` | `/api/auth/device-token` | Protected | Remove / deactivate FCM device token |
+| `GET` | `/api/auth/fc-auto-delete` | Protected | Get user's top-level Frequent Connect 15-min auto-delete setting (`ON`/`OFF`) |
+| `PATCH` | `/api/auth/fc-auto-delete` | Protected | Toggle user's top-level Frequent Connect 15-min auto-delete (`autoDeleteEnabled`) |
 | `POST` | `/api/auth/logout` | Protected | Logout user and de-register device push notification token(s) |
 
 ---
@@ -5192,21 +5308,34 @@ User Reorders/Views Clusters ────► [GET/PUT /api/fc/clusters] ──�
 User Taps Cluster or Contact ────► [POST /api/fc/conversations/direct] ──► Loads Room & Active Participants
 ```
 
-##### 2. 15-Minute Auto-Delete (Conversation-Level) Lifecycle
+##### 2. 2-Level Auto-Delete After Seen Lifecycle (User Top-Level 15m + Conversation High-Priority Override)
 ```
-User Enables Auto-Delete on Conversation ──► [PATCH /api/fc/conversations/:id/auto-delete] (autoDelete = true)
-                                                               │
-Sender Posts Message ──► Recipient Views (Status: SEEN) ───────┼──► Sets seenAt Timestamp on Recipient Status
-                                                               │
-                                                               ▼
-                                                    Background Cron (runs every 60s)
-                                                               │
-                                                    seenAt + 15m <= Now (All Recipients)?
-                                                               │
-                                                               ▼ YES
-                                                    Audio file unlinked from disk (if voice)
-                                                    Message document PERMANENTLY deleted from DB
-                                                    Broadcasts 'message-deleted' to room
+Level 1 (User Top-Level): [GET/PATCH /api/auth/fc-auto-delete] -> autoDeleteEnabled (true/false, 15 min)
+Level 2 (Conversation - High Priority): [PATCH /api/fc/conversations/:id/auto-delete] -> autoDeleteMode: INHERIT | CUSTOM | OFF
+       │
+       ├──► OFF    (High Priority) ──► Always save messages (expiresAt = null)
+       ├──► CUSTOM (High Priority) ──► Use conversation.autoDeleteMinutes (1–43200 min)
+       └──► INHERIT (Fallback)     ──► Follow User Top-Level (15 min if ON, saved if OFF)
+       ▼
+Sender Posts Message (expiresAt = null while unread)
+       │
+       ▼
+Recipient Reads Chat ──► [POST /api/fc/conversations/:id/seen] or [Socket: mark-conversation-seen]
+       │                 (or PATCH /api/fc/messages/:id/status with SEEN/PLAYED)
+       ▼
+All Recipients Have seenAt? ──► YES ──► Stamps message.expiresAt = now + effectiveMinutes
+       │
+       ▼
+Background Cron (runs every 30s) checks: expiresAt <= now
+       │
+       ▼
+Audio file unlinked from disk (if voice) & Message permanently deleted from DB
+Broadcasts 'message-deleted' to room
+       │
+       ▼
+0 Messages Remaining in DIRECT Auto-Delete Conversation?
+       ├──► YES ──► Deletes FCConversation document & broadcasts 'conversation-deleted'
+       └──► NO  ──► Updates conversation.lastMessage to latest remaining message
 ```
 
 ##### 3. Walkie-Talkie Push-to-Talk (PTT) Half-Duplex Flow
@@ -5248,10 +5377,14 @@ Client A (Releases PTT) ──────────┴───► [Socket: w
 | `POST` | `/api/fc/invites` | Create and dispatch an invitation link/SMS | Yes |
 | `GET` | `/api/fc/invites` | List pending outgoing invites sent by user | Yes |
 | `POST` | `/api/fc/invites/respond` *(or `/:code/accept`)* | Accept invite by code | Yes |
+| `GET` | `/api/auth/fc-auto-delete` | Get user's top-level 15-minute auto-delete setting (`ON`/`OFF`) | Yes |
+| `PATCH` | `/api/auth/fc-auto-delete` | Toggle user's top-level 15-minute auto-delete (`autoDeleteEnabled`) | Yes |
 | `POST` | `/api/fc/conversations/direct` *(or `POST /`)* | Create or fetch a 1:1 direct conversation | Yes |
+| `GET` | `/api/fc/conversations/auto-delete-presets` | Get preset auto-delete timer options (`5m`, `15m`, `1h`, `24h`, `Off`) | Yes |
 | `GET` | `/api/fc/conversations` | List user conversations (direct & cluster rooms) | Yes |
 | `GET` | `/api/fc/conversations/:id` | Get details of a single conversation | Yes |
-| `PATCH` | `/api/fc/conversations/:id/auto-delete` | Toggle or set conversation-level 15-minute auto-delete | Yes |
+| `PATCH` | `/api/fc/conversations/:id/auto-delete` | Set custom auto-delete timer (`autoDeleteMinutes`, default `15`) or disable (`Off`) | Yes |
+| `POST` | `/api/fc/conversations/:id/seen` | Bulk-mark all unread messages in conversation as `SEEN` and start countdown | Yes |
 | `GET` | `/api/fc/conversations/:id/history` | Retrieve full paginated chat history | Yes |
 | `POST` | `/api/fc/conversations/:id/messages` | Send a text message | Yes |
 | `GET` | `/api/fc/conversations/:id/messages` | Retrieve conversation message stream | Yes |
@@ -5730,29 +5863,40 @@ Fetches an existing 1:1 direct chat channel between the authenticated user and a
 
 ---
 
-#### 16.3.8 Toggle Conversation-Level 15-Minute Auto-Delete
-Enables or disables the 15-minute message self-destruction feature for the entire conversation. By default, conversations have `autoDelete: false` (all chat history is permanently saved). When enabled, any message whose recipients have all seen it at least 15 minutes ago will be permanently deleted from the database and any associated audio file unlinked from disk. Messages bookmarked/saved by users are exempted.
+#### 16.3.8 2-Level Auto-Delete Settings (User Top-Level + Conversation High-Priority Override)
+Frequent Connect supports two levels of auto-delete control:
+1. **User Level (Top Level)**: Global **15-minute auto-delete ON/OFF** (`GET` / `PATCH /api/auth/fc-auto-delete`). Applies to all conversations in `INHERIT` mode.
+2. **Conversation Level (Middle Level — High Priority)**: Per-conversation override (`autoDeleteMode: 'INHERIT' | 'CUSTOM' | 'OFF'`). `CUSTOM` and `OFF` always override the user's top-level setting.
 
-- **Method / Path:** `PATCH /api/fc/conversations/:id/auto-delete`
+- **User Top-Level Setting:** `GET /api/auth/fc-auto-delete` & `PATCH /api/auth/fc-auto-delete` (Protected)
+  - Body: `{ "autoDeleteEnabled": true | false }`
+  - Only updates `INHERIT` conversations; `CUSTOM` and `OFF` conversations remain untouched.
+
+- **Presets Endpoint:** `GET /api/fc/conversations/auto-delete-presets` (Protected)
+  - Returns: `[{ label: "Default (Global 15m)", minutes: null, mode: "INHERIT", isDefault: true }, { label: "5 min", minutes: 5, mode: "CUSTOM" }, { label: "15 min", minutes: 15, mode: "CUSTOM" }, { label: "1 hour", minutes: 60, mode: "CUSTOM" }, { label: "24 hours", minutes: 1440, mode: "CUSTOM" }, { label: "Off", minutes: 0, mode: "OFF" }]`.
+
+- **Update Conversation Timer:** `PATCH /api/fc/conversations/:id/auto-delete`
 - **Authentication:** Protected (`Bearer <JWT>`)
 - **Headers:** `Content-Type: application/json`
 - **Request Body:**
 ```json
 {
-  "autoDelete": true
+  "autoDeleteMode": "CUSTOM",
+  "autoDeleteMinutes": 5
 }
 ```
-*Note: If `autoDelete` is omitted from the body, the endpoint toggles the current boolean state.*
+*Note: Sending `"autoDeleteMode": "INHERIT"` resets the conversation to follow the user's top-level 15-minute ON/OFF setting. Sending `"autoDeleteMinutes": 0` or `"autoDeleteMode": "OFF"` or `"autoDelete": false` disables auto-delete for that conversation (even if top-level is ON).*
 
 - **Success Response — Enabled (200 OK):**
 ```json
 {
   "statusCode": 200,
   "success": true,
-  "message": "Conversation auto-delete enabled (messages delete 15m after seen)",
+  "message": "Conversation auto-delete enabled (messages delete 5m after seen)",
   "data": {
     "conversationId": "6735fa026ba477c7d42cfb82",
-    "autoDelete": true
+    "autoDelete": true,
+    "autoDeleteMinutes": 5
   }
 }
 ```
@@ -5765,17 +5909,25 @@ Enables or disables the 15-minute message self-destruction feature for the entir
   "message": "Conversation auto-delete disabled (chats will be saved)",
   "data": {
     "conversationId": "6735fa026ba477c7d42cfb82",
-    "autoDelete": false
+    "autoDelete": false,
+    "autoDeleteMinutes": 5
   }
 }
 ```
 
+- **Bulk Mark Conversation as Seen:** `POST /api/fc/conversations/:id/seen` (Protected)
+  - Marks all unread messages in the conversation as `SEEN` for the authenticated user, stamps `expiresAt` on messages now seen by all recipients, and returns `{ conversationId, updatedCount, messageIds }`.
+
 - **Error Responses:**
+  - `400 Bad Request`: `{ "success": false, "message": "autoDeleteMinutes must be an integer between 0 (Off) and 43200 (30 days)" }`
   - `403 Forbidden`: `{ "success": false, "message": "You are not a participant in this conversation" }`
   - `404 Not Found`: `{ "success": false, "message": "Conversation not found" }`
 
-- **Real-Time WebSocket Broadcast:**
-Emits `conversation-updated` to socket room `conversation:<id>` with payload `{ conversationId, autoDelete }`.
+- **Real-Time WebSocket Events (`/fc` namespace):**
+  - `conversation-updated`: Emitted to `conversation:<id>` with `{ conversationId, autoDelete, autoDeleteMinutes }`.
+  - `mark-conversation-seen` (Client → Server): `{ conversationId }` bulk-marks unread messages as `SEEN` and triggers `message-status-update` (including `expiresAt`).
+  - `message-deleted`: Emitted to `conversation:<id>` with `{ messageId, conversationId, reason: "AUTO_DELETE_TIMER" }`.
+  - `conversation-deleted`: Emitted to `conversation:<id>` and `user:<participantId>` when a `DIRECT` auto-delete conversation reaches `0` remaining messages, with `{ conversationId, reason: "AUTO_DELETE_EXPIRED", durationMinutes }`.
 
 ---
 

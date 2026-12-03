@@ -1,7 +1,7 @@
 const conversationService = require('./conversation.service');
 const asyncHandler = require('../../../utils/asyncHandler');
 const ApiResponse = require('../../../utils/apiResponse');
-const { validateCreateConversation } = require('../message/message.validation');
+const { validateCreateConversation, validateAutoDeleteSettings } = require('../message/message.validation');
 
 /**
  * POST /api/fc/conversations – Create or fetch direct 1:1 conversation
@@ -48,22 +48,40 @@ const getConversationHistory = asyncHandler(async (req, res) => {
 });
 
 /**
- * PATCH /api/fc/conversations/:id/auto-delete – Toggle or set conversation-level auto-delete (default: false / chats saved)
+ * GET /api/fc/conversations/auto-delete-presets – Get preset auto-delete timer options
+ */
+const getAutoDeletePresets = asyncHandler(async (req, res) => {
+  const presets = conversationService.getAutoDeletePresets();
+  return ApiResponse.success(res, presets, 'Auto-delete presets retrieved successfully');
+});
+
+/**
+ * PATCH /api/fc/conversations/:id/auto-delete – Update conversation-level auto-delete timer (default: 15 min after seen)
  */
 const toggleAutoDelete = asyncHandler(async (req, res) => {
-  const { autoDelete } = req.body || {};
-  const result = await conversationService.toggleAutoDelete(
-    req.params.id,
-    req.user.id,
-    autoDelete
-  );
+  validateAutoDeleteSettings(req.body || {});
+  const { autoDelete, autoDeleteMinutes, autoDeleteMode } = req.body || {};
+  const result = await conversationService.toggleAutoDelete(req.params.id, req.user.id, {
+    autoDelete,
+    autoDeleteMinutes: autoDeleteMinutes !== undefined ? Number(autoDeleteMinutes) : undefined,
+    autoDeleteMode: autoDeleteMode ? String(autoDeleteMode).toUpperCase() : undefined,
+  });
   return ApiResponse.success(
     res,
     result,
     result.autoDelete
-      ? 'Conversation auto-delete enabled (messages delete 15m after seen)'
+      ? `Conversation auto-delete enabled (messages delete ${result.autoDeleteMinutes}m after seen)`
       : 'Conversation auto-delete disabled (chats will be saved)'
   );
+});
+
+/**
+ * POST /api/fc/conversations/:id/seen – Mark all unread messages in conversation as SEEN
+ */
+const markConversationSeen = asyncHandler(async (req, res) => {
+  const messageService = require('../message/message.service');
+  const result = await messageService.markConversationAsSeen(req.params.id, req.user.id);
+  return ApiResponse.success(res, result, 'Conversation marked as seen');
 });
 
 module.exports = {
@@ -71,5 +89,7 @@ module.exports = {
   getUserConversations,
   getConversationById,
   getConversationHistory,
+  getAutoDeletePresets,
   toggleAutoDelete,
+  markConversationSeen,
 };

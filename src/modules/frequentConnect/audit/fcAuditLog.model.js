@@ -45,6 +45,7 @@ const fcAuditLogSchema = new mongoose.Schema(
         'WALKIE_BUSY_BLOCKED',
         'AUTO_DELETE_SCHEDULED',
         'AUTO_DELETE_SCRUBBED',
+        'CONVERSATION_AUTO_DELETED',
         'WIDGET_ACCESSED',
         'WARDROBE_ITEM_UPDATED',
         'OUTFIT_STYLED',

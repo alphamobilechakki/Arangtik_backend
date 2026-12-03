@@ -3,6 +3,15 @@ const Cluster = require('../cluster/cluster.model');
 const User = require('../../auth/user.model');
 const ApiError = require('../../../utils/apiError');
 
+const AUTO_DELETE_PRESETS = [
+  { label: 'Default (Global 15m)', minutes: null, mode: 'INHERIT', isDefault: true },
+  { label: '5 min', minutes: 5, mode: 'CUSTOM' },
+  { label: '15 min', minutes: 15, mode: 'CUSTOM' },
+  { label: '1 hour', minutes: 60, mode: 'CUSTOM' },
+  { label: '24 hours', minutes: 1440, mode: 'CUSTOM' },
+  { label: 'Off', minutes: 0, mode: 'OFF' },
+];
+
 class ConversationService {
   /**
    * Get or create a direct 1:1 conversation between two users
@@ -26,7 +35,12 @@ class ConversationService {
       conversation = await Conversation.create({
         type: 'DIRECT',
         participants: [userId, targetUserId],
+        autoDeleteMode: 'INHERIT',
       });
+      const effective = await this.resolveEffectiveAutoDelete(conversation);
+      conversation.autoDelete = effective.enabled;
+      conversation.autoDeleteMinutes = effective.minutes || 15;
+      await conversation.save();
       conversation = await conversation.populate('participants', 'name phone profileImage status');
     }
 
@@ -71,6 +85,15 @@ class ConversationService {
       .sort({ updatedAt: -1 })
       .lean();
 
+    for (const conv of conversations) {
+      const effective = await this.resolveEffectiveAutoDelete(conv);
+      conv.effectiveAutoDelete = effective;
+      conv.autoDelete = effective.enabled;
+      if (effective.minutes) {
+        conv.autoDeleteMinutes = effective.minutes;
+      }
+    }
+
     return conversations;
   }
 
@@ -96,13 +119,74 @@ class ConversationService {
       throw new ApiError(403, 'You are not a participant in this conversation');
     }
 
+    const effective = await this.resolveEffectiveAutoDelete(conversation);
+    conversation.effectiveAutoDelete = effective;
+    conversation.autoDelete = effective.enabled;
+    if (effective.minutes) {
+      conversation.autoDeleteMinutes = effective.minutes;
+    }
+
     return conversation;
   }
 
   /**
-   * Toggle or set conversation-level auto-delete flag (default: false, i.e. chats saved)
+   * Resolve effective 2-level auto-delete policy for a conversation.
+   * Priority: Conversation Level (OFF / CUSTOM) > User Top-Level (15-min ON/OFF).
    */
-  async toggleAutoDelete(conversationId, userId, autoDelete) {
+  async resolveEffectiveAutoDelete(conversation) {
+    const mode = conversation.autoDeleteMode || 'INHERIT';
+
+    if (mode === 'OFF') {
+      return {
+        enabled: false,
+        minutes: null,
+        mode: 'OFF',
+        source: 'CONVERSATION_OVERRIDE',
+      };
+    }
+
+    if (mode === 'CUSTOM') {
+      const mins = Number(conversation.autoDeleteMinutes) > 0 ? Number(conversation.autoDeleteMinutes) : 15;
+      return {
+        enabled: true,
+        minutes: mins,
+        mode: 'CUSTOM',
+        source: 'CONVERSATION_OVERRIDE',
+      };
+    }
+
+    // INHERIT: fall back to User Top-Level 15-minute ON/OFF setting
+    const participantIds = (conversation.participants || []).map((p) => p._id || p);
+    let anyUserEnabled = true;
+
+    if (participantIds.length > 0) {
+      const users = await User.find({ _id: { $in: participantIds } })
+        .select('fcSettings')
+        .lean();
+      if (users.length > 0) {
+        anyUserEnabled = users.some((u) => u.fcSettings?.autoDeleteEnabled !== false);
+      }
+    }
+
+    return {
+      enabled: anyUserEnabled,
+      minutes: anyUserEnabled ? 15 : null,
+      mode: 'INHERIT',
+      source: 'USER_TOP_LEVEL',
+    };
+  }
+
+  /**
+   * Return preset auto-delete timer options for the client UI
+   */
+  getAutoDeletePresets() {
+    return AUTO_DELETE_PRESETS;
+  }
+
+  /**
+   * Toggle or update conversation-level auto-delete timer (default: true, 15 minutes after seen)
+   */
+  async toggleAutoDelete(conversationId, userId, payload) {
     const conversation = await Conversation.findById(conversationId);
     if (!conversation) {
       throw new ApiError(404, 'Conversation not found');
@@ -115,13 +199,55 @@ class ConversationService {
       throw new ApiError(403, 'You are not a participant in this conversation');
     }
 
-    if (typeof autoDelete === 'boolean') {
-      conversation.autoDelete = autoDelete;
+    // Support both legacy boolean argument and { autoDelete, autoDeleteMinutes, autoDeleteMode } object
+    const options =
+      typeof payload === 'boolean' ? { autoDelete: payload } : payload || {};
+
+    if (options.autoDeleteMode === 'INHERIT') {
+      conversation.autoDeleteMode = 'INHERIT';
+      const inherited = await this.resolveEffectiveAutoDelete(conversation);
+      conversation.autoDelete = inherited.enabled;
+      conversation.autoDeleteMinutes = 15;
+    } else if (
+      options.autoDeleteMode === 'OFF' ||
+      options.autoDeleteMinutes === 0 ||
+      options.autoDelete === false
+    ) {
+      conversation.autoDeleteMode = 'OFF';
+      conversation.autoDelete = false;
+    } else if (typeof options.autoDeleteMinutes === 'number' && options.autoDeleteMinutes >= 1) {
+      conversation.autoDeleteMode = 'CUSTOM';
+      conversation.autoDeleteMinutes = options.autoDeleteMinutes;
+      conversation.autoDelete = true;
+    } else if (options.autoDeleteMode === 'CUSTOM' || options.autoDelete === true) {
+      conversation.autoDeleteMode = 'CUSTOM';
+      conversation.autoDelete = true;
+      if (!conversation.autoDeleteMinutes || conversation.autoDeleteMinutes < 1) {
+        conversation.autoDeleteMinutes = 15;
+      }
     } else {
-      conversation.autoDelete = !conversation.autoDelete;
+      // Legacy no-argument toggle
+      const current = await this.resolveEffectiveAutoDelete(conversation);
+      if (current.enabled) {
+        conversation.autoDeleteMode = 'OFF';
+        conversation.autoDelete = false;
+      } else {
+        conversation.autoDeleteMode = 'CUSTOM';
+        conversation.autoDelete = true;
+      }
     }
 
     await conversation.save();
+    const effective = await this.resolveEffectiveAutoDelete(conversation);
+
+    // If auto-delete is disabled, clear pending expirations so messages stay saved
+    if (!effective.enabled) {
+      const Message = require('../message/message.model');
+      await Message.updateMany(
+        { conversationId: conversation._id, expiresAt: { $ne: null } },
+        { $set: { expiresAt: null } }
+      );
+    }
 
     // Broadcast real-time update to conversation participants via Socket.IO
     try {
@@ -129,7 +255,10 @@ class ConversationService {
       const io = getIO();
       io.of('/fc').to(`conversation:${conversationId}`).emit('conversation-updated', {
         conversationId: conversation._id,
-        autoDelete: conversation.autoDelete,
+        autoDelete: effective.enabled,
+        autoDeleteMinutes: effective.minutes || conversation.autoDeleteMinutes,
+        autoDeleteMode: conversation.autoDeleteMode,
+        effectiveAutoDelete: effective,
       });
     } catch (wsErr) {
       // Non-fatal if socket is not initialized
@@ -145,7 +274,12 @@ class ConversationService {
         conversationId: conversation._id,
         targetType: 'CONVERSATION',
         targetId: conversation._id,
-        metadata: { autoDelete: conversation.autoDelete },
+        metadata: {
+          autoDeleteMode: conversation.autoDeleteMode,
+          autoDelete: effective.enabled,
+          autoDeleteMinutes: effective.minutes,
+          source: effective.source,
+        },
       });
     } catch (auditErr) {
       // Non-fatal
@@ -153,7 +287,10 @@ class ConversationService {
 
     return {
       conversationId: conversation._id,
-      autoDelete: conversation.autoDelete,
+      autoDeleteMode: conversation.autoDeleteMode,
+      autoDelete: effective.enabled,
+      autoDeleteMinutes: effective.minutes || conversation.autoDeleteMinutes,
+      effectiveAutoDelete: effective,
     };
   }
 

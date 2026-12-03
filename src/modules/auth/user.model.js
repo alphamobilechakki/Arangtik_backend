@@ -111,6 +111,12 @@ const userSchema = new mongoose.Schema(
       lastGeneratedAt: Date,
       imagePath: String,
     },
+    fcSettings: {
+      autoDeleteEnabled: {
+        type: Boolean,
+        default: true,
+      },
+    },
   },
   { timestamps: true }
 );

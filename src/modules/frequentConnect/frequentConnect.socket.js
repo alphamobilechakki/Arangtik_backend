@@ -197,9 +197,28 @@ const initFrequentConnectSocket = (io) => {
             userId,
             status,
             recipientStatuses: result.recipientStatuses,
+            expiresAt: result.expiresAt,
           });
         }
 
+        if (callback) callback({ success: true, result });
+      } catch (err) {
+        if (callback) callback({ success: false, error: err.message });
+      }
+    });
+
+    /**
+     * Bulk-mark all unread messages in a conversation as SEEN when user opens the chat
+     * Client emits: 'mark-conversation-seen', { conversationId }
+     */
+    socket.on('mark-conversation-seen', async (data, callback) => {
+      try {
+        const { conversationId } = data || {};
+        if (!conversationId) {
+          if (callback) callback({ success: false, error: 'conversationId is required' });
+          return;
+        }
+        const result = await messageService.markConversationAsSeen(conversationId, userId);
         if (callback) callback({ success: true, result });
       } catch (err) {
         if (callback) callback({ success: false, error: err.message });

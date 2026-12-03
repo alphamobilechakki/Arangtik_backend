@@ -71,6 +71,10 @@ const messageSchema = new mongoose.Schema(
       uppercase: true,
     },
     recipientStatuses: [recipientStatusSchema],
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
@@ -78,6 +82,7 @@ const messageSchema = new mongoose.Schema(
 // Indexes
 messageSchema.index({ conversationId: 1, createdAt: -1 });
 messageSchema.index({ 'recipientStatuses.userId': 1 });
+messageSchema.index({ expiresAt: 1 }, { sparse: true });
 messageSchema.index({ content: 'text' });
 
 module.exports = mongoose.model('FCMessage', messageSchema);
