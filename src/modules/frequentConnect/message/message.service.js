@@ -1,6 +1,7 @@
 const Message = require('./message.model');
 const Conversation = require('../conversation/conversation.model');
 const conversationService = require('../conversation/conversation.service');
+const contactService = require('../contact/contact.service');
 const { sanitizeMessageContent } = require('./message.validation');
 const ApiError = require('../../../utils/apiError');
 
@@ -114,8 +115,31 @@ class MessageService {
       .populate('senderId', 'name phone profileImage')
       .lean();
 
+    const phones = messages.map((m) => m.senderId?.phone).filter(Boolean);
+    const savedNameMap = await contactService.getSavedNameMap(userId, phones);
+
+    const resolvedMessages = messages.reverse().map((m) => {
+      if (m.senderId && typeof m.senderId === 'object' && m.senderId.phone) {
+        const resolved = contactService.resolveName(
+          { phone: m.senderId.phone, profileName: m.senderId.name },
+          savedNameMap
+        );
+        return {
+          ...m,
+          senderId: {
+            ...m.senderId,
+            displayName: resolved.displayName,
+            profileName: resolved.profileName,
+            isSavedContact: resolved.isSavedContact,
+            savedName: resolved.savedName,
+          },
+        };
+      }
+      return m;
+    });
+
     return {
-      messages: messages.reverse(),
+      messages: resolvedMessages,
       hasMore: messages.length === limit,
     };
   }

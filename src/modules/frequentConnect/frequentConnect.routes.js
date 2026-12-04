@@ -10,6 +10,7 @@ const messageRoutes = require('./message/message.routes');
 const messageController = require('./message/message.controller');
 const widgetRoutes = require('./widget/widget.routes');
 const searchRoutes = require('./search/search.routes');
+const contactRoutes = require('./contact/contact.routes');
 
 // Cluster management
 router.use('/clusters', clusterRoutes);
@@ -33,6 +34,9 @@ router.use('/widget', widgetRoutes);
 
 // Message & Conversation Search
 router.use('/search', searchRoutes);
+
+// Per-user saved contacts & phonebook sync
+router.use('/contacts', contactRoutes);
 
 // Health check for Frequent Connect subsystem
 router.get('/health', (req, res) => {

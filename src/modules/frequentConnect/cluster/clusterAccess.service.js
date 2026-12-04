@@ -4,6 +4,7 @@ const ClusterFeature = require('../../admin/clusterFeature/clusterFeature.model'
 const Wardrobe = require('../../wardrobe/wardrobe.model');
 const WardrobeItem = require('../../wardrobe/wardrobeItem.model');
 const User = require('../../auth/user.model');
+const contactService = require('../contact/contact.service');
 const ApiError = require('../../../utils/apiError');
 const { formatUploadUrl } = require('../../../utils/url.util');
 
@@ -386,14 +387,30 @@ class ClusterAccessService {
       });
     }
 
+    // Resolve per-viewer display names for member wardrobe roster
+    const phones = membersData.map((m) => m.phone).filter(Boolean);
+    const savedNameMap = await contactService.getSavedNameMap(actorUserId, phones);
+    const resolvedMembersData = membersData.map((m) => {
+      const resolved = contactService.resolveName(
+        { phone: m.phone, profileName: m.name },
+        savedNameMap
+      );
+      return {
+        ...m,
+        name: resolved.displayName || m.name,
+        profileName: resolved.profileName,
+        isSavedContact: resolved.isSavedContact,
+      };
+    });
+
     return {
       clusterId: cluster._id,
       clusterName: cluster.name,
       clusterIcon: cluster.icon || '👥',
       clusterColor: cluster.color || '#6C63FF',
       featureEnabled: true,
-      memberCount: membersData.length,
-      members: membersData,
+      memberCount: resolvedMembersData.length,
+      members: resolvedMembersData,
     };
   }
 }

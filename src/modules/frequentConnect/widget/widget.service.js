@@ -1,6 +1,7 @@
 const Cluster = require('../cluster/cluster.model');
 const Conversation = require('../conversation/conversation.model');
 const Message = require('../message/message.model');
+const contactService = require('../contact/contact.service');
 const clusterService = require('../cluster/cluster.service');
 
 class WidgetService {
@@ -118,6 +119,17 @@ class WidgetService {
       unreadMap.set(item._id.toString(), item.unreadCount);
     });
 
+    const partnerPhones = [];
+    for (const c of conversations) {
+      if (c.type !== 'CLUSTER') {
+        const partner = c.participants.find(
+          (p) => (p._id || p).toString() !== userId.toString()
+        );
+        if (partner?.phone) partnerPhones.push(partner.phone);
+      }
+    }
+    const savedNameMap = await contactService.getSavedNameMap(userId, partnerPhones);
+
     const recent = conversations.map((c) => {
       const isCluster = c.type === 'CLUSTER';
       let title = '';
@@ -131,7 +143,10 @@ class WidgetService {
         const partner = c.participants.find(
           (p) => (p._id || p).toString() !== userId.toString()
         );
-        title = partner?.name || partner?.phone || 'Contact';
+        const resolved = partner
+          ? contactService.resolveName({ phone: partner.phone, profileName: partner.name }, savedNameMap)
+          : null;
+        title = resolved?.displayName || 'Contact';
         avatar = partner?.profileImage || '';
       }
 

@@ -1,6 +1,7 @@
 const Conversation = require('./conversation.model');
 const Cluster = require('../cluster/cluster.model');
 const User = require('../../auth/user.model');
+const contactService = require('../contact/contact.service');
 const ApiError = require('../../../utils/apiError');
 
 const AUTO_DELETE_PRESETS = [
@@ -94,7 +95,62 @@ class ConversationService {
       }
     }
 
+    await this._resolveConversationNames(conversations, userId);
+
     return conversations;
+  }
+
+  /**
+   * Resolve per-viewer display names for participants & lastMessage.senderId
+   */
+  async _resolveConversationNames(conversations, viewerId) {
+    if (!Array.isArray(conversations) || conversations.length === 0) return;
+
+    const phones = [];
+    for (const conv of conversations) {
+      for (const p of conv.participants || []) {
+        if (p && p.phone) phones.push(p.phone);
+      }
+      if (conv.lastMessage?.senderId?.phone) {
+        phones.push(conv.lastMessage.senderId.phone);
+      }
+    }
+
+    const savedNameMap = await contactService.getSavedNameMap(viewerId, phones);
+
+    for (const conv of conversations) {
+      if (Array.isArray(conv.participants)) {
+        conv.participants = conv.participants.map((p) => {
+          if (!p || typeof p !== 'object' || !p.phone) return p;
+          const resolved = contactService.resolveName(
+            { phone: p.phone, profileName: p.name },
+            savedNameMap
+          );
+          return {
+            ...p,
+            displayName: resolved.displayName,
+            profileName: resolved.profileName,
+            isSavedContact: resolved.isSavedContact,
+            savedName: resolved.savedName,
+          };
+        });
+      }
+
+      if (conv.lastMessage?.senderId && typeof conv.lastMessage.senderId === 'object' && conv.lastMessage.senderId.phone) {
+        const s = conv.lastMessage.senderId;
+        const resolved = contactService.resolveName(
+          { phone: s.phone, profileName: s.name },
+          savedNameMap
+        );
+        conv.lastMessage.senderId = {
+          ...s,
+          displayName: resolved.displayName,
+          profileName: resolved.profileName,
+          isSavedContact: resolved.isSavedContact,
+          savedName: resolved.savedName,
+        };
+      }
+    }
   }
 
   /**
@@ -125,6 +181,8 @@ class ConversationService {
     if (effective.minutes) {
       conversation.autoDeleteMinutes = effective.minutes;
     }
+
+    await this._resolveConversationNames([conversation], userId);
 
     return conversation;
   }

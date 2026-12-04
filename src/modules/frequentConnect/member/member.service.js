@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const Cluster = require('../cluster/cluster.model');
 const User = require('../../auth/user.model');
+const contactService = require('../contact/contact.service');
 const ApiError = require('../../../utils/apiError');
 const { formatPhoneNumber } = require('../../../utils/sms.service');
 
@@ -45,7 +46,16 @@ class MemberService {
     for (const memberData of members) {
       try {
         const phone = formatPhoneNumber(memberData.phone);
-        const displayName = memberData.displayName || memberData.name || '';
+        const displayName = String(memberData.displayName || memberData.name || '').trim();
+
+        // Save custom contact name privately for the adder (never shared on cluster)
+        if (displayName && phone && phone.length >= 10) {
+          try {
+            await contactService.upsertContact(userId, { phone, savedName: displayName });
+          } catch (contactErr) {
+            console.warn('[FC Save Contact Alias Error]:', contactErr.message);
+          }
+        }
 
         // Check if already a member in embedded array
         const existingMember = cluster.members.find(
@@ -61,11 +71,11 @@ class MemberService {
         const existingUser = await User.findOne({ phone }).select('_id phone name').lean();
 
         if (existingUser) {
-          // Add as active member directly
+          // Add as active member directly (store only profile name on shared cluster)
           const newMemberObj = {
             userId: existingUser._id,
             phone,
-            displayName: displayName || existingUser.name || '',
+            displayName: existingUser.name || '',
             role: 'MEMBER',
             status: 'ACTIVE',
             joinedAt: new Date(),
@@ -78,7 +88,7 @@ class MemberService {
             memberId: savedMember._id,
             userId: existingUser._id,
             phone,
-            displayName: savedMember.displayName,
+            displayName: displayName || existingUser.name || '',
             status: 'ACTIVE',
           });
 
@@ -103,7 +113,7 @@ class MemberService {
           const newMemberObj = {
             userId: null,
             phone,
-            displayName: displayName,
+            displayName: '',
             role: 'MEMBER',
             status: 'INVITED',
             inviteCode,
@@ -131,10 +141,8 @@ class MemberService {
       }
     }
 
-    // Update denormalized member count
-    cluster.memberCount = cluster.members.filter((m) =>
-      ['ACTIVE', 'INVITED'].includes(m.status)
-    ).length;
+    // Update denormalized member count (only ACTIVE registered members)
+    cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
 
     await cluster.save();
 
@@ -172,10 +180,8 @@ class MemberService {
       throw new ApiError(403, 'You do not have access to this cluster');
     }
 
-    // Return active and invited members
-    const members = (cluster.members || []).filter((m) =>
-      ['ACTIVE', 'INVITED'].includes(m.status)
-    );
+    // Return only ACTIVE (registered) members
+    const members = (cluster.members || []).filter((m) => m.status === 'ACTIVE');
 
     members.sort((a, b) => {
       if (a.role === 'ADMIN' && b.role !== 'ADMIN') return -1;
@@ -183,7 +189,22 @@ class MemberService {
       return new Date(a.joinedAt || a.createdAt || 0) - new Date(b.joinedAt || b.createdAt || 0);
     });
 
-    return members;
+    // Resolve per-viewer display names: viewer's saved contact > user's profile name > phone
+    const phones = members.map((m) => m.userId?.phone || m.phone).filter(Boolean);
+    const savedNameMap = await contactService.getSavedNameMap(userId, phones);
+
+    return members.map((m) => {
+      const phone = m.userId?.phone || m.phone || '';
+      const profileName = m.userId?.name || '';
+      const resolved = contactService.resolveName({ phone, profileName }, savedNameMap);
+      return {
+        ...m,
+        displayName: resolved.displayName,
+        profileName: resolved.profileName,
+        isSavedContact: resolved.isSavedContact,
+        savedName: resolved.savedName,
+      };
+    });
   }
 
   /**
@@ -220,9 +241,7 @@ class MemberService {
     }
 
     member.status = 'REMOVED';
-    cluster.memberCount = cluster.members.filter((m) =>
-      ['ACTIVE', 'INVITED'].includes(m.status)
-    ).length;
+    cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
 
     await cluster.save();
 
@@ -258,9 +277,7 @@ class MemberService {
     }
 
     member.status = 'LEFT';
-    cluster.memberCount = cluster.members.filter((m) =>
-      ['ACTIVE', 'INVITED'].includes(m.status)
-    ).length;
+    cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
 
     await cluster.save();
 

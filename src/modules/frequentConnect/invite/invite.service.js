@@ -43,9 +43,7 @@ class InviteService {
       invitedAt: new Date(),
     });
 
-    cluster.memberCount = cluster.members.filter((m) =>
-      ['ACTIVE', 'INVITED'].includes(m.status)
-    ).length;
+    cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
     await cluster.save();
 
     return {
@@ -96,9 +94,7 @@ class InviteService {
     member.displayName = user.name || member.displayName || '';
     member.inviteCode = null;
 
-    cluster.memberCount = cluster.members.filter((m) =>
-      ['ACTIVE', 'INVITED'].includes(m.status)
-    ).length;
+    cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
     await cluster.save();
 
     return {
@@ -137,9 +133,7 @@ class InviteService {
       });
 
       if (modified) {
-        cluster.memberCount = cluster.members.filter((m) =>
-          ['ACTIVE', 'INVITED'].includes(m.status)
-        ).length;
+        cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
         await cluster.save();
       }
     }

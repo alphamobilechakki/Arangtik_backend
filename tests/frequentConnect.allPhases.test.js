@@ -216,7 +216,7 @@ async function runTests() {
     const membersList = await request(app)
       .get(`/api/fc/clusters/${clusterId}/members`)
       .set('Authorization', `Bearer ${tokenA}`);
-    assert(membersList.status === 200 && membersList.body.data.length === 3, 'Cluster has 3 members (Creator + User B + Invited)');
+    assert(membersList.status === 200 && membersList.body.data.length === 2, 'Cluster has 2 ACTIVE members (Creator + User B; INVITED hidden until joined)');
 
     // 1.11 Non-registered user signs up and accepts invite
     const inviteUser = await User.create({
