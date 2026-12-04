@@ -5411,6 +5411,197 @@ Client A (Releases PTT) ──────────┴───► [Socket: w
 | `GET` | `/api/admin/fc/walkie/history` | Historical log of finished walkie-talkie sessions | Admin |
 | `GET` | `/api/admin/fc/audit-logs` | Query historical `FCAuditLog` event records | Admin |
 
+### 16.3 Updated and Added Client API Request/Response Cycles
+
+All routes below require `Authorization: Bearer <JWT>` and use the standard `{ statusCode, success, message, data }` response envelope.
+
+#### Add members and invitations
+
+`POST /api/fc/clusters/:id/members` is the preferred way to add people. It adds registered users and creates pending invitations for unregistered phone numbers. The legacy `POST /api/fc/invites` still works but delegates to the same member service.
+
+```json
+// Request
+{ "members": [{ "phone": "+919876543210", "displayName": "Sam" }] }
+
+// Response data (shape varies with registered/pending/duplicate results)
+{
+  "added": [],
+  "invited": [{ "memberId": "...", "phone": "+919876543210", "status": "INVITED", "inviteCode": "...", "expiresAt": "..." }],
+  "alreadyExists": [],
+  "errors": []
+}
+```
+
+`GET /api/fc/clusters/:id/members` returns active members by default. Admins can request pending invitations with `?includeInvitations=true`. `POST /api/fc/clusters/:id/leave` is the canonical leave route; `/clusters/:id/members/leave` remains compatible.
+
+Invitation management uses `GET /api/fc/invitations` to list invitations for clusters the caller administers and `POST /api/fc/invitations/:code/accept` to accept one. Acceptance requires the authenticated account phone to match the invited phone. Legacy `/api/fc/invites` routes remain available during client migration.
+
+```json
+// POST /api/fc/invitations/:code/accept response data
+{ "accepted": true, "clusterId": "...", "inviteCode": "..." }
+```
+
+#### Home and search
+
+`GET /api/fc/home?limit=10` combines the cluster cards and recent conversation tiles previously fetched separately.
+
+```json
+// Response data
+{ "clusters": [], "totalClusters": 0, "recentConversations": [], "timestamp": "..." }
+```
+
+`GET /api/fc/search?q=family&scope=all` combines message and conversation searches. `scope` accepts `all` (default), `messages`, or `conversations`.
+
+```json
+// Response data
+{ "messages": { "results": [], "pagination": {} }, "conversations": { "results": [], "count": 0 } }
+```
+
+#### Conversation preferences and voice transcription
+
+`PATCH /api/fc/conversations/:id/preferences` updates only the caller's pin and mute settings:
+
+```json
+// Request
+{ "pinned": true, "muted": false }
+
+// Response data
+{ "conversationId": "...", "pinned": true, "muted": false }
+```
+
+Conversation list items now include `unreadCount`, `isPinned`, and `isMuted`; pinned conversations sort first. Muted conversations do not send push notifications to that user.
+
+`POST /api/fc/conversations/:id/voice` still accepts multipart form data with `audio` and optional `duration`/`caption`. Voice message data now includes `transcription: { status, text, language, error, completedAt, attempt }`. Status progresses through `PENDING`, `PROCESSING`, and `COMPLETED`, or becomes `FAILED`. Transcription is asynchronous and requires Redis plus a configured `OPENAI_API_KEY`.
+
+`POST /api/fc/messages/:id/transcription/retry` retries a failed transcription for a voice message, if the caller belongs to its conversation.
+
+```json
+// Retry response data
+{ "messageId": "...", "status": "PENDING" }
+```
+
+#### Saved contacts and phonebook sync
+
+All contact endpoints are user-specific and require authentication. Phone numbers are normalized before storage. Sync accepts up to 500 contacts and returns registered and unregistered entries separately.
+
+`POST /api/fc/contacts/sync`
+
+```json
+// Request
+{ "contacts": [{ "phone": "+919876543210", "name": "Sam" }] }
+
+// Response data
+{ "syncedCount": 1, "registered": [], "unregistered": [{ "phone": "+919876543210", "savedName": "Sam" }] }
+```
+
+`GET /api/fc/contacts` returns the caller's saved contacts, sorted by saved name. `PUT /api/fc/contacts` creates or updates one private name:
+
+```json
+// Request
+{ "phone": "+919876543210", "savedName": "Sam from work" }
+
+// Response data: saved contact, including normalized phone and linked Arangtik user when found
+{ "ownerId": "...", "phone": "+919876543210", "savedName": "Sam from work", "contactUserId": null }
+```
+
+`DELETE /api/fc/contacts/:phone` removes the caller's saved contact and returns `{ "deleted": true, "phone": "..." }`. It returns 404 if that caller has no saved contact for the phone.
+
+### 16.4 Complete Route Catalog (Current Backend)
+
+This catalog is checked against the Express routers. `{id}` means cluster or conversation ID as indicated by the feature; `{memberId}`, `{code}`, `{phone}` and `{messageId}` identify the matching resource. Unless marked Public, send `Authorization: Bearer <JWT>`. Success responses use `{ statusCode, success, message, data }`; error responses use the standard API error envelope.
+
+#### Health and cluster features
+
+| Method | Path | Request | Response data / behavior |
+|---|---|---|---|
+| GET | `/api/fc/health` | None; Public | `{ status, feature, timestamp }` |
+| GET | `/api/fc/features` | None | Available features for cluster setup. |
+| GET | `/api/fc/clusters/features` | None | Compatibility alias for the feature catalog. |
+
+#### Clusters, members, and invitations
+
+| Method | Path | Request | Response data / behavior |
+|---|---|---|---|
+| POST | `/api/fc/clusters` | `{ name, icon?, color?, type?, features?, members? }` | Created cluster. |
+| GET | `/api/fc/clusters` | None | Caller’s clusters. |
+| GET | `/api/fc/clusters/:id` | Path `id` | Authorized cluster details. |
+| PUT | `/api/fc/clusters/:id` | Any supported cluster fields: `{ name?, icon?, color?, type?, features? }` | Updated cluster. |
+| DELETE | `/api/fc/clusters/:id` | Path `id`; creator only | `{ deleted, clusterId }`. |
+| PATCH | `/api/fc/clusters/reorder` | `{ order: [{ clusterId, priority }] }` | `{ modifiedCount, order }`. |
+| PATCH | `/api/fc/clusters/:id/features` | Feature IDs/codes or `{ action, featureId }` | Updated cluster feature selection. |
+| GET | `/api/fc/clusters/:id/wardrobes` | Path `id` | Accessible member wardrobe overview. |
+| POST | `/api/fc/clusters/:id/members` | `{ members: [{ phone, displayName? }] }` | `{ added, invited, alreadyExists, errors }`; requires cluster admin. |
+| GET | `/api/fc/clusters/:id/members` | Optional `?includeInvitations=true` | Active members; admins can opt in to pending invitations. |
+| DELETE | `/api/fc/clusters/:id/members/:memberId` | Path IDs | `{ removed, memberId }`; admin removes others, member may remove self. |
+| POST | `/api/fc/clusters/:id/leave` | Path `id` | `{ left, clusterId }`. |
+| POST | `/api/fc/clusters/:id/members/leave` | None | Legacy alias for cluster leave. |
+| GET | `/api/fc/invitations` | None | Pending invites for clusters caller administers. |
+| POST | `/api/fc/invitations/:code/accept` | Path `code` | `{ accepted, clusterId, inviteCode }`; phone must match. |
+| POST | `/api/fc/invites` | `{ phone, clusterId }` | Legacy invite creation; delegates to member logic. |
+| GET | `/api/fc/invites` | None | Legacy invitation-list path. |
+| POST | `/api/fc/invites/respond` | `{ code }` or `{ inviteCode }` | Legacy acceptance alias. |
+| POST | `/api/fc/invites/:code/accept` | Path `code` | Legacy acceptance alias. |
+
+#### Conversations, messages, and voice
+
+| Method | Path | Request | Response data / behavior |
+|---|---|---|---|
+| POST | `/api/fc/conversations` | `{ participantId }` | Existing or newly created direct conversation. |
+| POST | `/api/fc/conversations/direct` | `{ participantId }` | Compatibility alias for direct conversation creation. |
+| GET | `/api/fc/conversations` | None | Conversation list with `unreadCount`, `isPinned`, and `isMuted`; pins sort first. |
+| GET | `/api/fc/conversations/auto-delete-presets` | None | Supported auto-delete presets. |
+| GET | `/api/fc/conversations/:id` | Path `id` | Conversation details; participant only. |
+| PATCH | `/api/fc/conversations/:id/auto-delete` | `{ autoDelete?, autoDeleteMinutes?, autoDeleteMode? }` | Updated auto-delete settings. |
+| PATCH | `/api/fc/conversations/:id/preferences` | `{ pinned?: boolean, muted?: boolean }` | `{ conversationId, pinned, muted }`; caller’s settings only. |
+| POST | `/api/fc/conversations/:id/seen` | Path `id` | Marks caller’s unread messages seen. |
+| GET | `/api/fc/conversations/:id/messages` | `?limit=&before=` | Paginated message data. |
+| POST | `/api/fc/conversations/:id/messages` | `{ content, type? }` | Created message. |
+| GET | `/api/fc/conversations/:id/history` | `?limit=&before=` | Paginated conversation history. |
+| POST | `/api/fc/conversations/:id/voice` | Multipart: required `audio`, optional `duration`, `caption` | Created voice message, with transcription status fields. |
+| PATCH | `/api/fc/messages/:id/status` | `{ status: DELIVERED\|SEEN\|PLAYED }` | Updated recipient/message status. |
+| POST | `/api/fc/messages/:id/transcription/retry` | Path `id`; failed voice message | `{ messageId, status: PENDING }`; caller must belong to conversation. |
+
+A voice message’s `transcription` is `{ status, text, language, error, completedAt, attempt }`. Processing is asynchronous: `PENDING` → `PROCESSING` → `COMPLETED`, or `FAILED`. It requires Redis and a configured provider key. The retry route queues another attempt; it does not return the transcript immediately.
+
+#### Contacts, home, search, and widget compatibility
+
+| Method | Path | Request | Response data / behavior |
+|---|---|---|---|
+| POST | `/api/fc/contacts/sync` | `{ contacts: [{ phone, name? }] }`; max 500 | `{ syncedCount, registered, unregistered }`. |
+| GET | `/api/fc/contacts` | None | Caller’s saved contacts. |
+| PUT | `/api/fc/contacts` | `{ phone, savedName }` (also accepts `name` / `displayName`) | Saved private contact and linked user when registered. |
+| DELETE | `/api/fc/contacts/:phone` | URL-encoded phone path | `{ deleted, phone }`; 404 if not saved. |
+| GET | `/api/fc/home` | Optional `?limit=` | `{ clusters, totalClusters, recentConversations, timestamp }`. |
+| GET | `/api/fc/search` | Required `?q=`; optional `scope=all\|messages\|conversations`, `limit`, `page`, `conversationId` | Combined `{ messages, conversations }`; unused scope result is null. |
+| GET | `/api/fc/search/messages` | Required `?q=`; optional `limit`, `page`, `conversationId` | Message matches and pagination. |
+| GET | `/api/fc/search/conversations` | Required `?q=`; optional `limit` | Matching conversations/contacts. |
+| GET | `/api/fc/widget/clusters` | None | Lightweight cluster cards with unread counts. |
+| GET | `/api/fc/widget/recent` | Optional `?limit=` | Recent conversation cards with unread counts. |
+
+#### Admin Frequent Connect (`/api/admin/fc`)
+
+All routes below require admin authentication.
+
+| Method | Path | Request | Response data |
+|---|---|---|---|
+| GET | `/api/admin/fc/overview` | Optional filters as supported by controller | FC summary metrics. |
+| GET | `/api/admin/fc/clusters` | Query pagination/search filters | Paginated cluster list. |
+| GET | `/api/admin/fc/clusters/:id` | Path `id` | Cluster detail and embedded members. |
+| GET | `/api/admin/fc/members` | Query filters | Cross-cluster members. |
+| GET | `/api/admin/fc/conversations` | Query pagination/filters | Conversation list. |
+| GET | `/api/admin/fc/conversations/:id/messages` | Path `id`, query pagination | Conversation messages. |
+| GET | `/api/admin/fc/messages` | Query filters | Cross-conversation message logs. |
+| GET | `/api/admin/fc/walkie/active` | None | Active walkie-talkie sessions. |
+| GET | `/api/admin/fc/walkie/history` | Query pagination | Completed walkie-talkie sessions. |
+| GET | `/api/admin/fc/voice/logs` | Query filters | Voice message logs. |
+| GET | `/api/admin/fc/auto-delete/logs` | Query filters | Auto-delete events and scheduled deletions. |
+| GET | `/api/admin/fc/invitations` | Query filters | Invitation audit list. |
+| GET | `/api/admin/fc/audit-logs` | Query filters | Paginated Frequent Connect audit records. |
+
+#### Socket.IO namespace `/fc`
+
+Connect with the user JWT in handshake `auth.token`. Client events: `join-conversation { conversationId }`, `leave-conversation { conversationId }`, `send-message { conversationId, content, type? }`, `message-status { messageId, conversationId?, status }`, `typing { conversationId }`, `stop-typing { conversationId }`, `mark-conversation-seen { conversationId }`, `check-presence { userIds }`, `walkie-start { conversationId }`, `walkie-audio { conversationId, chunk }`, `walkie-stop { conversationId }`, and `walkie-status { conversationId }`. `admin:join-monitor` is admin-only. Server events include `new-message`, `message-status-update`, `user-typing`, `user-stop-typing`, `voice-transcription-updated`, presence updates, and walkie-talkie lifecycle/audio events.
+
 ---
 
 ### 16.3 Endpoint Specifications & Request-Response Cycles

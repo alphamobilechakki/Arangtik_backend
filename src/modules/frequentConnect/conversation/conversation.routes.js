@@ -13,6 +13,7 @@ router.get('/auto-delete-presets', conversationController.getAutoDeletePresets);
 router.get('/', conversationController.getUserConversations);
 router.get('/:id', conversationController.getConversationById);
 router.patch('/:id/auto-delete', conversationController.toggleAutoDelete);
+router.patch('/:id/preferences', conversationController.updatePreferences);
 router.post('/:id/seen', conversationController.markConversationSeen);
 
 const { uploadVoice } = require('../../../middlewares/voiceUpload.middleware');

@@ -17,6 +17,7 @@ const {
   enqueueBroadcastJob,
 } = require('./notification/notification.queue');
 const { initNotificationWorker } = require('./notification/notification.worker');
+const { initFCTranscriptionWorker } = require('./fcTranscription/fcTranscription.worker');
 
 let isInitialized = false;
 
@@ -47,6 +48,9 @@ const initQueuesAndWorkers = () => {
 
     // 7. Initialize Notification Worker
     initNotificationWorker();
+
+    // 8. Frequent Connect voice transcription
+    initFCTranscriptionWorker();
 
     isInitialized = true;
     console.log('⚡ [Queue Engine] Redis & BullMQ subsystem initialized successfully.');

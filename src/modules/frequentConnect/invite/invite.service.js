@@ -1,8 +1,8 @@
-const crypto = require('crypto');
 const Cluster = require('../cluster/cluster.model');
 const User = require('../../auth/user.model');
 const ApiError = require('../../../utils/apiError');
 const { formatPhoneNumber } = require('../../../utils/sms.service');
+const memberService = require('../member/member.service');
 
 class InviteService {
   /**
@@ -10,48 +10,25 @@ class InviteService {
    */
   async createInvite(inviterId, inviteePhone, clusterId) {
     const phone = formatPhoneNumber(inviteePhone);
-    const cluster = await Cluster.findById(clusterId);
-    if (!cluster) {
-      throw new ApiError(404, 'Cluster not found');
+    const result = await memberService.addMembers(clusterId, inviterId, [{ phone }]);
+    const invited = result.invited[0];
+    if (!invited && result.alreadyExists.length) {
+      const cluster = await Cluster.findById(clusterId).select('members').lean();
+      const existingMember = (cluster?.members || []).find((m) => m.phone === phone && m.status === 'INVITED');
+      if (existingMember) {
+        return { _id: existingMember._id, inviteCode: existingMember.inviteCode, clusterId, inviteePhone: phone, status: 'PENDING' };
+      }
+      throw new ApiError(409, 'This person is already a cluster member');
     }
-
-    // Check if invite exists in cluster.members
-    const existingMember = (cluster.members || []).find(
-      (m) => m.phone === phone && m.status === 'INVITED'
-    );
-    if (existingMember && existingMember.inviteCode) {
-      return {
-        _id: existingMember._id,
-        inviteCode: existingMember.inviteCode,
-        clusterId,
-        inviteePhone: phone,
-        status: 'PENDING',
-      };
-    }
-
-    const inviteCode = crypto.randomBytes(6).toString('hex');
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-    cluster.members.push({
-      userId: null,
-      phone,
-      displayName: '',
-      role: 'MEMBER',
-      status: 'INVITED',
-      inviteCode,
-      inviteExpiresAt: expiresAt,
-      invitedAt: new Date(),
-    });
-
-    cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
-    await cluster.save();
+    if (!invited) throw new ApiError(400, result.errors[0]?.error || 'Could not create invitation');
 
     return {
-      inviteCode,
+      _id: invited.memberId,
+      inviteCode: invited.inviteCode,
       clusterId,
       inviteePhone: phone,
       status: 'PENDING',
-      expiresAt,
+      expiresAt: invited.expiresAt,
     };
   }
 
@@ -74,17 +51,19 @@ class InviteService {
     }
 
     const member = cluster.members.find((m) => m.inviteCode === inviteCode);
-    if (!member) {
+    if (!member || member.status !== 'INVITED') {
       throw new ApiError(404, 'Invite not found or already used');
     }
 
     if (member.inviteExpiresAt && new Date() > member.inviteExpiresAt) {
       member.status = 'EXPIRED';
+      member.inviteCode = null;
+      member.inviteExpiresAt = null;
       await cluster.save();
       throw new ApiError(400, 'This invite has expired');
     }
 
-    if (user.phone !== member.phone) {
+    if (formatPhoneNumber(user.phone) !== formatPhoneNumber(member.phone)) {
       throw new ApiError(403, 'This invite is not for your phone number');
     }
 
@@ -93,9 +72,17 @@ class InviteService {
     member.joinedAt = new Date();
     member.displayName = user.name || member.displayName || '';
     member.inviteCode = null;
+    member.inviteExpiresAt = null;
 
     cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
-    await cluster.save();
+    try {
+      await cluster.save();
+    } catch (err) {
+      if (err.name === 'VersionError') throw new ApiError(409, 'Invitation changed during this request. Please retry.');
+      throw err;
+    }
+
+    await this._syncClusterParticipants(cluster._id);
 
     return {
       accepted: true,
@@ -122,11 +109,18 @@ class InviteService {
       let modified = false;
       cluster.members.forEach((m) => {
         if (m.phone === formattedPhone && m.status === 'INVITED') {
+          if (m.inviteExpiresAt && new Date() > m.inviteExpiresAt) {
+            m.status = 'EXPIRED';
+            m.inviteCode = null;
+            modified = true;
+            return;
+          }
           m.userId = userId;
           m.status = 'ACTIVE';
           m.joinedAt = new Date();
           m.displayName = user?.name || m.displayName || '';
           m.inviteCode = null;
+          m.inviteExpiresAt = null;
           modified = true;
           acceptedCount++;
         }
@@ -135,10 +129,20 @@ class InviteService {
       if (modified) {
         cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
         await cluster.save();
+        await this._syncClusterParticipants(cluster._id);
       }
     }
 
     return { accepted: acceptedCount };
+  }
+
+  async _syncClusterParticipants(clusterId) {
+    try {
+      const conversationService = require('../conversation/conversation.service');
+      await conversationService.syncClusterParticipants(clusterId);
+    } catch (err) {
+      console.warn('[FC Invite Participant Sync Error]:', err.message);
+    }
   }
 
   /**
@@ -146,12 +150,18 @@ class InviteService {
    */
   async getSentInvites(userId) {
     const clusters = await Cluster.find({
-      creatorId: userId,
+      $or: [
+        { creatorId: userId },
+        { members: { $elemMatch: { userId, status: 'ACTIVE', role: 'ADMIN' } } },
+      ],
       'members.status': 'INVITED',
     }).lean();
 
     const invites = [];
     clusters.forEach((c) => {
+      const canManage = c.creatorId.toString() === userId.toString() ||
+        (c.members || []).some((member) => member.userId && member.userId.toString() === userId.toString() && member.status === 'ACTIVE' && member.role === 'ADMIN');
+      if (!canManage) return;
       (c.members || []).forEach((m) => {
         if (m.status === 'INVITED') {
           invites.push({

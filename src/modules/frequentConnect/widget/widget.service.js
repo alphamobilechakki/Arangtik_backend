@@ -3,8 +3,22 @@ const Conversation = require('../conversation/conversation.model');
 const Message = require('../message/message.model');
 const contactService = require('../contact/contact.service');
 const clusterService = require('../cluster/cluster.service');
+const mongoose = require('mongoose');
 
 class WidgetService {
+  async getHomeSummary(userId, recentLimit = 10) {
+    const [clusters, conversations] = await Promise.all([
+      this.getWidgetClusters(userId),
+      this.getWidgetRecentConversations(userId, recentLimit),
+    ]);
+    return {
+      clusters: clusters.clusters,
+      totalClusters: clusters.totalClusters,
+      recentConversations: conversations.recent,
+      timestamp: new Date(),
+    };
+  }
+
   /**
    * Get fast, lightweight cluster data optimized for mobile home widgets
    */
@@ -36,7 +50,7 @@ class WidgetService {
           conversationId: { $in: convIds },
           recipientStatuses: {
             $elemMatch: {
-              userId: userId,
+              userId: new mongoose.Types.ObjectId(userId),
               status: { $in: ['SENT', 'DELIVERED'] },
             },
           },
@@ -100,7 +114,7 @@ class WidgetService {
           conversationId: { $in: convIds },
           recipientStatuses: {
             $elemMatch: {
-              userId: userId,
+              userId: new mongoose.Types.ObjectId(userId),
               status: { $in: ['SENT', 'DELIVERED'] },
             },
           },

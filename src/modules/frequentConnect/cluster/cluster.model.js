@@ -25,7 +25,7 @@ const clusterMemberSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['ACTIVE', 'INVITED', 'LEFT', 'REMOVED'],
+      enum: ['ACTIVE', 'INVITED', 'LEFT', 'REMOVED', 'EXPIRED'],
       default: 'ACTIVE',
       uppercase: true,
     },
@@ -111,7 +111,7 @@ const clusterSchema = new mongoose.Schema(
     // Embedded members & pending invites (Consolidates members & invites collections)
     members: [clusterMemberSchema],
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 // Compound indexes for fast, single-query lookups

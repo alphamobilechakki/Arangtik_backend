@@ -54,6 +54,10 @@ const initFrequentConnectSocket = (io) => {
 
     // Join Admin Monitoring Room if socket user is an admin
     socket.on('admin:join-monitor', () => {
+      if (!socket.user.isAdmin) {
+        socket.emit('error', { message: 'Admin access required' });
+        return;
+      }
       socket.join('admin-fc-monitor');
       console.log(`[FC Socket Admin]: Socket ${socket.id} joined admin-fc-monitor room`);
     });
@@ -106,44 +110,6 @@ const initFrequentConnectSocket = (io) => {
 
         const message = await messageService.sendMessage(conversationId, userId, { content, type });
 
-        // Broadcast to everyone in the conversation room (including sender on other sessions/devices)
-        fcNamespace.to(`conversation:${conversationId}`).emit('new-message', message);
-
-        // Fetch conversation participants for offline FCM notifications
-        const conversation = await conversationService.getConversationById(conversationId, userId);
-
-        for (const participant of conversation.participants) {
-          const participantId = (participant._id || participant).toString();
-          if (participantId === userId) continue;
-
-          // If participant is not currently connected online, dispatch FCM push
-          if (!isUserOnline(participantId)) {
-            const senderName = socket.user.name || 'Frequent Connect';
-            const clusterName = conversation.clusterId?.name || 'Direct';
-            const messageSnippet = type === 'TEXT' ? content : `Sent a ${type.toLowerCase()} message`;
-
-            const notificationDispatcher = require('../notification/dispatcher/notificationDispatcher');
-            notificationDispatcher.send('FC_NEW_CHAT_MESSAGE', {
-              userId: participantId,
-              resourceId: message._id.toString(),
-              variables: {
-                senderName,
-                roomTitle: clusterName,
-                messageSnippet,
-                roomId: conversationId.toString(),
-              },
-              customData: {
-                conversationId: conversationId.toString(),
-                messageId: message._id.toString(),
-                senderId: userId,
-                type: message.type,
-              },
-            }).catch((notifErr) => {
-              console.warn('[FC FCM Push Warning]:', notifErr.message);
-            });
-          }
-        }
-
         if (callback) {
           callback({ success: true, message });
         }
@@ -158,21 +124,33 @@ const initFrequentConnectSocket = (io) => {
      * Client emits: 'typing', { conversationId }
      * Client emits: 'stop-typing', { conversationId }
      */
-    socket.on('typing', ({ conversationId }) => {
+    socket.on('typing', async (data = {}) => {
+      const { conversationId } = data || {};
       if (!conversationId) return;
-      socket.to(`conversation:${conversationId}`).emit('user-typing', {
-        conversationId,
-        userId,
-        userName: socket.user.name,
-      });
+      try {
+        await conversationService.getConversationById(conversationId, userId);
+        socket.to(`conversation:${conversationId}`).emit('user-typing', {
+          conversationId,
+          userId,
+          userName: socket.user.name,
+        });
+      } catch (err) {
+        socket.emit('error', { message: err.message });
+      }
     });
 
-    socket.on('stop-typing', ({ conversationId }) => {
+    socket.on('stop-typing', async (data = {}) => {
+      const { conversationId } = data || {};
       if (!conversationId) return;
-      socket.to(`conversation:${conversationId}`).emit('user-stop-typing', {
-        conversationId,
-        userId,
-      });
+      try {
+        await conversationService.getConversationById(conversationId, userId);
+        socket.to(`conversation:${conversationId}`).emit('user-stop-typing', {
+          conversationId,
+          userId,
+        });
+      } catch (err) {
+        socket.emit('error', { message: err.message });
+      }
     });
 
     /**

@@ -2449,6 +2449,12 @@ paths:
           required: true
           schema:
             type: string
+        - name: includeInvitations
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Admin-only opt-in to include pending invitations; default false preserves the active-member response.
       responses:
         200:
           description: Successful operation
@@ -2502,6 +2508,22 @@ paths:
                     example: Operation completed successfully
                   data:
                     type: object
+  "/fc/clusters/{id}/leave":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Leave Cluster (canonical route)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Left cluster successfully
   "/fc/clusters/{id}/members/{memberId}":
     delete:
       tags:
@@ -2718,6 +2740,34 @@ paths:
                       autoDeleteMinutes:
                         type: integer
                         example: 5
+  "/fc/conversations/{id}/preferences":
+    patch:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Update caller's conversation preferences
+      description: Updates per-user pin and mute preferences. Conversation lists include unreadCount, isPinned, and isMuted.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pinned:
+                  type: boolean
+                muted:
+                  type: boolean
+      responses:
+        200:
+          description: Preference update result
   "/fc/conversations/{id}/seen":
     post:
       tags:
@@ -2831,6 +2881,361 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/FCMessage"
+  "/fc/messages/{id}/transcription/retry":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Retry voice-message transcription
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Transcription queued; message response reports status and transcript fields.
+  "/fc/home":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get combined Frequent Connect home data
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+      responses:
+        200:
+          description: Cluster cards and recent conversations in one response.
+  "/fc/clusters/features":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: List cluster features (compatibility path)
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Available cluster features.
+  "/fc/conversations/{id}":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get conversation details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Conversation details for a participant.
+  "/fc/conversations/{id}/history":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get paginated conversation history
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: before
+          in: query
+          schema:
+            type: string
+      responses:
+        200:
+          description: Paginated messages for the conversation.
+  "/fc/conversations/{id}/voice":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Upload and send a voice recording
+      description: Queues asynchronous transcription. Requires Redis and configured transcription provider credentials.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                duration:
+                  type: number
+                caption:
+                  type: string
+      responses:
+        201:
+          description: Voice message created with transcription status.
+  "/fc/messages/{id}/status":
+    patch:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Update message delivery/read status
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [DELIVERED, SEEN, PLAYED]
+      responses:
+        200:
+          description: Message status updated.
+  "/fc/invitations":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: List pending invitations for administered clusters
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Pending invitation list.
+  "/fc/invitations/{code}/accept":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Accept cluster invitation
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Invitation accepted for matching account phone.
+  "/fc/invites":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: List invitations (legacy alias)
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Pending invitations.
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Create invitation (legacy alias)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, clusterId]
+              properties:
+                phone:
+                  type: string
+                clusterId:
+                  type: string
+      responses:
+        201:
+          description: Invitation created through shared member service.
+  "/fc/invites/respond":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Accept invitation (legacy alias)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                inviteCode:
+                  type: string
+      responses:
+        200:
+          description: Invitation accepted.
+  "/fc/invites/{code}/accept":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Accept invitation (legacy alias)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Invitation accepted.
+  "/fc/search/messages":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Search messages (specialized compatibility route)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: conversationId
+          in: query
+          schema:
+            type: string
+      responses:
+        200:
+          description: Message search results with pagination.
+  "/fc/search/conversations":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Search conversations (specialized compatibility route)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Conversation search results.
+  "/fc/contacts/sync":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Sync phonebook contacts
+      description: Upserts up to 500 normalized contacts and separates registered Arangtik users from unregistered phone numbers.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contacts]
+              properties:
+                contacts:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [phone]
+                    properties:
+                      phone:
+                        type: string
+                      name:
+                        type: string
+                      savedName:
+                        type: string
+      responses:
+        200:
+          description: Synced contacts with registered and unregistered groups.
+  "/fc/contacts":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: List caller's saved contacts
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Saved contacts for the authenticated user.
+    put:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Save or update a private contact name
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, savedName]
+              properties:
+                phone:
+                  type: string
+                savedName:
+                  type: string
+                name:
+                  type: string
+      responses:
+        200:
+          description: Saved contact returned with a linked user when the phone is registered.
+  "/fc/contacts/{phone}":
+    delete:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Delete caller's saved contact
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Phone number (URL-encoded if it contains a plus sign).
+      responses:
+        200:
+          description: Contact deleted; response data contains deleted and normalized phone.
+        404:
+          description: Contact is not saved by this user.
   "/fc/widget/clusters":
     get:
       tags:
@@ -2859,6 +3264,22 @@ paths:
                     type: array
                     items:
                       type: object
+  "/fc/widget/recent":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get recent widget conversations
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+      responses:
+        200:
+          description: Recent conversation cards and unread counts.
   "/fc/search":
     get:
       tags:
@@ -2872,6 +3293,12 @@ paths:
           required: true
           schema:
             type: string
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [all, messages, conversations]
+            default: all
       responses:
         200:
           description: Successful operation

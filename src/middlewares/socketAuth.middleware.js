@@ -24,7 +24,24 @@ const socketAuthMiddleware = async (socket, next) => {
       return next(new Error('Authentication error: Invalid or expired token'));
     }
 
-    const user = await User.findById(decoded.id).select('_id name phone status').lean();
+    if (decoded.role === 'admin' || decoded.isAdmin) {
+      const Admin = require('../modules/admin/auth/admin.model');
+      const admin = await Admin.findById(decoded.id).select('_id name phone status role').lean();
+      if (!admin || admin.status !== 'ACTIVE') {
+        return next(new Error('Authentication error: Admin account is inactive'));
+      }
+      socket.user = {
+        id: admin._id.toString(),
+        _id: admin._id.toString(),
+        name: admin.name,
+        phone: admin.phone,
+        role: admin.role,
+        isAdmin: true,
+      };
+      return next();
+    }
+
+    const user = await User.findById(decoded.id).select('_id name phone status role').lean();
     if (!user) {
       return next(new Error('Authentication error: User not found'));
     }
@@ -38,6 +55,8 @@ const socketAuthMiddleware = async (socket, next) => {
       _id: user._id.toString(),
       name: user.name,
       phone: user.phone,
+      role: user.role,
+      isAdmin: false,
     };
 
     next();

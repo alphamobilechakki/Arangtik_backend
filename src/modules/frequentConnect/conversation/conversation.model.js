@@ -22,6 +22,14 @@ const conversationSchema = new mongoose.Schema(
         required: true,
       },
     ],
+    userPreferences: [
+      {
+        userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        pinned: { type: Boolean, default: false },
+        muted: { type: Boolean, default: false },
+        _id: false,
+      },
+    ],
     lastMessage: {
       messageId: {
         type: mongoose.Schema.Types.ObjectId,

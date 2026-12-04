@@ -22,7 +22,8 @@ const addMembers = asyncHandler(async (req, res) => {
 const getMembers = asyncHandler(async (req, res) => {
   const members = await memberService.getClusterMembers(
     req.params.id,
-    req.user.id
+    req.user.id,
+    req.query.includeInvitations === 'true'
   );
   return ApiResponse.success(res, members, 'Members retrieved successfully');
 });

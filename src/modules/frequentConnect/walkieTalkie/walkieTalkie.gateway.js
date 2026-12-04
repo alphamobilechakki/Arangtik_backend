@@ -151,10 +151,16 @@ const registerWalkieTalkieGateway = (io, socket, fcNamespace, isUserOnline) => {
    * Query floor status
    * Client emits: 'walkie-status', { conversationId }
    */
-  socket.on('walkie-status', ({ conversationId }, callback) => {
+  socket.on('walkie-status', async (data = {}, callback) => {
+    const { conversationId } = data || {};
     if (!conversationId || !callback) return;
-    const status = walkieTalkieService.getFloorStatus(conversationId);
-    callback({ success: true, ...status });
+    try {
+      await require('../conversation/conversation.service').getConversationById(conversationId, userId);
+      const status = walkieTalkieService.getFloorStatus(conversationId);
+      callback({ success: true, ...status });
+    } catch (err) {
+      callback({ success: false, error: err.message });
+    }
   });
 };
 

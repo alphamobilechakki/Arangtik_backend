@@ -5,6 +5,7 @@ const { protect } = require('../../middlewares/auth.middleware');
 const clusterRoutes = require('./cluster/cluster.routes');
 const memberRoutes = require('./member/member.routes');
 const inviteRoutes = require('./invite/invite.routes');
+const inviteController = require('./invite/invite.controller');
 const conversationRoutes = require('./conversation/conversation.routes');
 const messageRoutes = require('./message/message.routes');
 const messageController = require('./message/message.controller');
@@ -20,6 +21,9 @@ router.use('/clusters/:id/members', memberRoutes);
 
 // Invite management
 router.use('/invites', inviteRoutes);
+// Canonical invitation reads/acceptance. Legacy /invites creation/respond aliases remain temporarily.
+router.get('/invitations', protect, inviteController.getSentInvites);
+router.post('/invitations/:code/accept', protect, inviteController.acceptInvite);
 
 // Conversations and message handling
 router.use('/conversations', conversationRoutes);
@@ -31,6 +35,10 @@ router.get('/features', protect, clusterController.getAvailableFeatures);
 
 // Quick-Action Home Screen Widget Data APIs
 router.use('/widget', widgetRoutes);
+
+// Combined home payload replaces separate widget cluster/recent calls.
+const widgetController = require('./widget/widget.controller');
+router.get('/home', protect, widgetController.getHomeSummary);
 
 // Message & Conversation Search
 router.use('/search', searchRoutes);

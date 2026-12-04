@@ -21,7 +21,13 @@ const getWidgetRecent = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Widget recent conversations retrieved successfully');
 });
 
+const getHomeSummary = asyncHandler(async (req, res) => {
+  const result = await widgetService.getHomeSummary(req.user.id, req.query.limit);
+  return ApiResponse.success(res, result, 'Frequent Connect home retrieved successfully');
+});
+
 module.exports = {
   getWidgetClusters,
   getWidgetRecent,
+  getHomeSummary,
 };

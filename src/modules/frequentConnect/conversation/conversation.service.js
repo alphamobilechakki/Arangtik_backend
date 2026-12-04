@@ -3,6 +3,7 @@ const Cluster = require('../cluster/cluster.model');
 const User = require('../../auth/user.model');
 const contactService = require('../contact/contact.service');
 const ApiError = require('../../../utils/apiError');
+const mongoose = require('mongoose');
 
 const AUTO_DELETE_PRESETS = [
   { label: 'Default (Global 15m)', minutes: null, mode: 'INHERIT', isDefault: true },
@@ -86,7 +87,20 @@ class ConversationService {
       .sort({ updatedAt: -1 })
       .lean();
 
+    const conversationIds = conversations.map((c) => c._id);
+    const unreadCounts = conversationIds.length
+      ? await require('../message/message.model').aggregate([
+        { $match: { conversationId: { $in: conversationIds }, recipientStatuses: { $elemMatch: { userId: new mongoose.Types.ObjectId(userId), status: { $in: ['SENT', 'DELIVERED'] } } } } },
+        { $group: { _id: '$conversationId', count: { $sum: 1 } } },
+      ])
+      : [];
+    const unreadByConversation = new Map(unreadCounts.map((x) => [x._id.toString(), x.count]));
+
     for (const conv of conversations) {
+      const preference = (conv.userPreferences || []).find((p) => p.userId.toString() === userId.toString());
+      conv.isPinned = Boolean(preference?.pinned);
+      conv.isMuted = Boolean(preference?.muted);
+      conv.unreadCount = unreadByConversation.get(conv._id.toString()) || 0;
       const effective = await this.resolveEffectiveAutoDelete(conv);
       conv.effectiveAutoDelete = effective;
       conv.autoDelete = effective.enabled;
@@ -95,9 +109,32 @@ class ConversationService {
       }
     }
 
+    conversations.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || new Date(b.updatedAt) - new Date(a.updatedAt));
+
     await this._resolveConversationNames(conversations, userId);
 
     return conversations;
+  }
+
+  async updateUserPreferences(conversationId, userId, updates = {}) {
+    const conversation = await Conversation.findOne({ _id: conversationId, participants: userId });
+    if (!conversation) throw new ApiError(404, 'Conversation not found');
+    const allowed = {};
+    for (const key of ['pinned', 'muted']) {
+      if (updates[key] !== undefined) {
+        if (typeof updates[key] !== 'boolean') throw new ApiError(400, `${key} must be a boolean`);
+        allowed[key] = updates[key];
+      }
+    }
+    if (!Object.keys(allowed).length) throw new ApiError(400, 'Provide pinned and/or muted');
+    let preference = conversation.userPreferences.find((p) => p.userId.toString() === userId.toString());
+    if (!preference) {
+      conversation.userPreferences.push({ userId, pinned: false, muted: false });
+      preference = conversation.userPreferences[conversation.userPreferences.length - 1];
+    }
+    Object.assign(preference, allowed);
+    await conversation.save();
+    return { conversationId, pinned: preference.pinned, muted: preference.muted };
   }
 
   /**

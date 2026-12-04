@@ -64,6 +64,18 @@ const messageSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    transcription: {
+      status: {
+        type: String,
+        enum: ['NOT_REQUESTED', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'],
+        default: 'NOT_REQUESTED',
+      },
+      text: { type: String, trim: true, default: '' },
+      language: { type: String, trim: true, default: '' },
+      error: { type: String, trim: true, default: '' },
+      completedAt: { type: Date, default: null },
+      attempt: { type: Number, default: 0, min: 0 },
+    },
     status: {
       type: String,
       enum: ['SENT', 'DELIVERED', 'SEEN', 'PLAYED'],

@@ -6,6 +6,34 @@ const { sanitizeMessageContent } = require('./message.validation');
 const ApiError = require('../../../utils/apiError');
 
 class MessageService {
+  async retryVoiceTranscription(messageId, userId) {
+    const message = await Message.findById(messageId);
+    if (!message || message.type !== 'VOICE') throw new ApiError(404, 'Voice message not found');
+    await conversationService.getConversationById(message.conversationId, userId);
+    if (!['FAILED', 'NOT_REQUESTED'].includes(message.transcription?.status || 'NOT_REQUESTED')) {
+      throw new ApiError(409, 'Transcription is already queued or completed');
+    }
+    message.transcription = {
+      status: 'PENDING',
+      text: '',
+      language: '',
+      error: '',
+      completedAt: null,
+      attempt: (message.transcription?.attempt || 0) + 1,
+    };
+    await message.save();
+    try {
+      const { enqueueVoiceTranscription } = require('../../../queues/fcTranscription/fcTranscription.queue');
+      await enqueueVoiceTranscription(message._id, message.transcription.attempt);
+    } catch (err) {
+      message.transcription.status = 'FAILED';
+      message.transcription.error = 'Transcription queue is unavailable';
+      await message.save();
+      throw new ApiError(503, 'Transcription service is temporarily unavailable');
+    }
+    return { messageId: message._id, status: 'PENDING' };
+  }
+
   /**
    * Send a text message inside a conversation
    */
@@ -33,6 +61,9 @@ class MessageService {
       content: sanitizedContent,
       voiceUrl: voiceUrl ? voiceUrl.trim() : '',
       voiceDuration: Number(voiceDuration) || 0,
+      transcription: (type || 'TEXT').toUpperCase() === 'VOICE' && voiceUrl
+        ? { status: 'PENDING', attempt: 1 }
+        : { status: 'NOT_REQUESTED' },
       status: 'SENT',
       recipientStatuses,
     });
@@ -70,6 +101,11 @@ class MessageService {
         const participantId = (participant._id || participant).toString();
         if (participantId === senderId.toString()) continue;
 
+        const userPreference = (conversation.userPreferences || []).find(
+          (preference) => preference.userId.toString() === participantId
+        );
+        if (userPreference?.muted) continue;
+
         if (!isUserOnline(participantId)) {
           const senderName = populated.senderId?.name || 'Frequent Connect';
           const clusterName = conversation.clusterId?.name;
@@ -91,6 +127,19 @@ class MessageService {
       }
     } catch (socketErr) {
       // Non-fatal if socket is not initialized in tests or CLI
+    }
+
+    if (message.type === 'VOICE' && message.voiceUrl) {
+      try {
+        const { enqueueVoiceTranscription } = require('../../../queues/fcTranscription/fcTranscription.queue');
+        await enqueueVoiceTranscription(message._id, message.transcription.attempt || 1);
+      } catch (queueErr) {
+        await Message.findByIdAndUpdate(message._id, {
+          $set: { 'transcription.status': 'FAILED', 'transcription.error': 'Transcription queue is unavailable' },
+        });
+        populated.transcription = { status: 'FAILED', text: '', language: '', error: 'Transcription queue is unavailable', completedAt: null, attempt: message.transcription.attempt || 1 };
+        console.warn('[FC Transcription Queue Error]:', queueErr.message);
+      }
     }
 
     return populated;

@@ -84,6 +84,11 @@ const markConversationSeen = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Conversation marked as seen');
 });
 
+const updatePreferences = asyncHandler(async (req, res) => {
+  const result = await conversationService.updateUserPreferences(req.params.id, req.user.id, req.body || {});
+  return ApiResponse.success(res, result, 'Conversation preferences updated');
+});
+
 module.exports = {
   createOrGetDirectConversation,
   getUserConversations,
@@ -92,4 +97,5 @@ module.exports = {
   getAutoDeletePresets,
   toggleAutoDelete,
   markConversationSeen,
+  updatePreferences,
 };

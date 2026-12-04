@@ -29,11 +29,25 @@ class MemberService {
     const currentActiveMembers = cluster.members.filter((m) =>
       ['ACTIVE', 'INVITED'].includes(m.status)
     );
-    if (currentActiveMembers.length + members.length > 50) {
-      throw new ApiError(
-        400,
-        `Cannot exceed 50 members per cluster. Current: ${currentActiveMembers.length}, adding: ${members.length}`
-      );
+
+    const normalizedMembers = [];
+    const seenPhones = new Set();
+    for (const memberData of members) {
+      const phone = formatPhoneNumber(memberData.phone);
+      if (!phone || phone.length < 10 || seenPhones.has(phone)) continue;
+      seenPhones.add(phone);
+      normalizedMembers.push({
+        ...memberData,
+        phone,
+        displayName: String(memberData.displayName || memberData.name || '').trim(),
+      });
+    }
+
+    const newMembersCount = normalizedMembers.filter(({ phone }) =>
+      !currentActiveMembers.some((m) => m.phone === phone)
+    ).length;
+    if (currentActiveMembers.length + newMembersCount > 50) {
+      throw new ApiError(400, `Cannot exceed 50 members per cluster. Current: ${currentActiveMembers.length}, adding: ${newMembersCount}`);
     }
 
     const results = {
@@ -42,11 +56,11 @@ class MemberService {
       alreadyExists: [],
       errors: [],
     };
+    const addedUsers = [];
 
-    for (const memberData of members) {
+    for (const memberData of normalizedMembers) {
       try {
-        const phone = formatPhoneNumber(memberData.phone);
-        const displayName = String(memberData.displayName || memberData.name || '').trim();
+        const { phone, displayName } = memberData;
 
         // Save custom contact name privately for the adder (never shared on cluster)
         if (displayName && phone && phone.length >= 10) {
@@ -92,19 +106,7 @@ class MemberService {
             status: 'ACTIVE',
           });
 
-          // Send notification to the added user
-          try {
-            const notificationService = require('../../notification/notification.service');
-            const inviter = await User.findById(userId).select('name').lean();
-            await notificationService.sendToUser(existingUser._id, {
-              title: 'Added to Cluster',
-              body: `${inviter?.name || 'Someone'} added you to "${cluster.name}" cluster`,
-              type: 'FC_MEMBER_ADDED',
-              data: { clusterId: clusterId.toString(), clusterName: cluster.name },
-            });
-          } catch (notifErr) {
-            console.warn('[FC Member Add Notification Error]:', notifErr.message);
-          }
+          addedUsers.push(existingUser._id);
         } else {
           // Phone not registered – add as INVITED with inviteCode
           const inviteCode = crypto.randomBytes(6).toString('hex');
@@ -130,6 +132,7 @@ class MemberService {
             displayName,
             status: 'INVITED',
             inviteCode,
+            expiresAt,
           });
         }
       } catch (err) {
@@ -144,7 +147,35 @@ class MemberService {
     // Update denormalized member count (only ACTIVE registered members)
     cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
 
-    await cluster.save();
+    try {
+      await cluster.save();
+    } catch (err) {
+      if (err.name === 'VersionError') {
+        throw new ApiError(409, 'Cluster membership changed during this request. Please retry.');
+      }
+      throw err;
+    }
+
+    if (addedUsers.length) {
+      try {
+        const notificationService = require('../../notification/notification.service');
+        const inviter = await User.findById(userId).select('name').lean();
+        for (const addedUserId of addedUsers) {
+          try {
+            await notificationService.sendToUser(addedUserId, {
+              title: 'Added to Cluster',
+              body: `${inviter?.name || 'Someone'} added you to "${cluster.name}" cluster`,
+              type: 'FC_MEMBER_ADDED',
+              data: { clusterId: clusterId.toString(), clusterName: cluster.name },
+            });
+          } catch (notifErr) {
+            console.warn('[FC Member Add Notification Error]:', notifErr.message);
+          }
+        }
+      } catch (notifErr) {
+        console.warn('[FC Member Add Notification Error]:', notifErr.message);
+      }
+    }
 
     // Sync conversation participants
     try {
@@ -160,7 +191,7 @@ class MemberService {
   /**
    * List all members of a cluster
    */
-  async getClusterMembers(clusterId, userId) {
+  async getClusterMembers(clusterId, userId, includeInvitations = false) {
     const cluster = await Cluster.findById(clusterId)
       .populate('members.userId', 'name phone profileImage status')
       .lean();
@@ -180,8 +211,13 @@ class MemberService {
       throw new ApiError(403, 'You do not have access to this cluster');
     }
 
-    // Return only ACTIVE (registered) members
-    const members = (cluster.members || []).filter((m) => m.status === 'ACTIVE');
+    const canManage = cluster.creatorId.toString() === userId.toString() ||
+      (cluster.members || []).some((m) => m.userId && (m.userId._id || m.userId).toString() === userId.toString() && m.status === 'ACTIVE' && m.role === 'ADMIN');
+
+    // Keep the default response compatible; admins can opt in to pending invitations.
+    const members = (cluster.members || []).filter((m) =>
+      m.status === 'ACTIVE' || (includeInvitations && canManage && m.status === 'INVITED')
+    );
 
     members.sort((a, b) => {
       if (a.role === 'ADMIN' && b.role !== 'ADMIN') return -1;
@@ -241,6 +277,8 @@ class MemberService {
     }
 
     member.status = 'REMOVED';
+    member.inviteCode = null;
+    member.inviteExpiresAt = null;
     cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
 
     await cluster.save();

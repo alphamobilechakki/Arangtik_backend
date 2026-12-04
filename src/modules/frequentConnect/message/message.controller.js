@@ -41,6 +41,11 @@ const updateStatus = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Message status updated successfully');
 });
 
+const retryTranscription = asyncHandler(async (req, res) => {
+  const result = await messageService.retryVoiceTranscription(req.params.id, req.user.id);
+  return ApiResponse.success(res, result, 'Voice transcription queued');
+});
+
 /**
  * POST /api/fc/conversations/:id/voice – Upload and send a voice message
  */
@@ -73,4 +78,5 @@ module.exports = {
   sendVoiceMessage,
   getMessages,
   updateStatus,
+  retryTranscription,
 };

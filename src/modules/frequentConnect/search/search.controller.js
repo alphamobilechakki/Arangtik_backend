@@ -18,7 +18,25 @@ const searchConversations = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Conversation search results retrieved successfully');
 });
 
+const searchAll = asyncHandler(async (req, res) => {
+  const scope = String(req.query.scope || 'all').toLowerCase();
+  const [messages, conversations] = await Promise.all([
+    scope === 'all' || scope === 'messages'
+      ? searchService.searchMessages(req.user.id, req.query)
+      : Promise.resolve(null),
+    scope === 'all' || scope === 'conversations'
+      ? searchService.searchConversations(req.user.id, req.query)
+      : Promise.resolve(null),
+  ]);
+  if (!['all', 'messages', 'conversations'].includes(scope)) {
+    const ApiError = require('../../../utils/apiError');
+    throw new ApiError(400, 'scope must be all, messages, or conversations');
+  }
+  return ApiResponse.success(res, { messages, conversations }, 'Search results retrieved successfully');
+});
+
 module.exports = {
   searchMessages,
   searchConversations,
+  searchAll,
 };

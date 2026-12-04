@@ -8,5 +8,6 @@ router.use(protect);
 
 // Status updates (DELIVERED, SEEN, PLAYED)
 router.patch('/:id/status', messageController.updateStatus);
+router.post('/:id/transcription/retry', messageController.retryTranscription);
 
 module.exports = router;
