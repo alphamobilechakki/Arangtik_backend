@@ -7,7 +7,7 @@ const messageController = require('../message/message.controller');
 // All conversation routes require authentication
 router.use(protect);
 
-router.post('/', conversationController.createOrGetDirectConversation);
+// router.post('/', conversationController.createOrGetDirectConversation);
 router.post('/direct', conversationController.createOrGetDirectConversation);
 router.get('/auto-delete-presets', conversationController.getAutoDeletePresets);
 router.get('/', conversationController.getUserConversations);

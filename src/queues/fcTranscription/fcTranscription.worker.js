@@ -15,14 +15,17 @@ const initFCTranscriptionWorker = () => {
 
     try {
       const transcript = await transcriptionService.transcribeMessage(messageId);
+      const updateFields = {
+        'transcription.status': 'COMPLETED',
+        'transcription.text': transcript.text,
+        'transcription.error': '',
+        'transcription.completedAt': new Date(),
+      };
+      if (transcript.language) {
+        updateFields['transcription.language'] = transcript.language;
+      }
       const message = await Message.findByIdAndUpdate(messageId, {
-        $set: {
-          'transcription.status': 'COMPLETED',
-          'transcription.text': transcript.text,
-          'transcription.language': transcript.language || '',
-          'transcription.error': '',
-          'transcription.completedAt': new Date(),
-        },
+        $set: updateFields,
       }, { new: true }).select('conversationId transcription').lean();
 
       if (message) {

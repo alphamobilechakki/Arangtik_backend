@@ -1,9 +1,17 @@
 const Message = require('./message.model');
+const User = require('../../auth/user.model');
 const Conversation = require('../conversation/conversation.model');
 const conversationService = require('../conversation/conversation.service');
 const contactService = require('../contact/contact.service');
 const { sanitizeMessageContent } = require('./message.validation');
 const ApiError = require('../../../utils/apiError');
+
+const resolveSenderPreferredLanguage = async (senderId, fallback = 'en') => {
+  if (!senderId) return fallback;
+  const sender = await User.findById(senderId).select('preferredLanguage').lean();
+  const preferred = sender?.preferredLanguage?.trim();
+  return preferred || fallback;
+};
 
 class MessageService {
   async retryVoiceTranscription(messageId, userId) {
@@ -13,10 +21,14 @@ class MessageService {
     if (!['FAILED', 'NOT_REQUESTED'].includes(message.transcription?.status || 'NOT_REQUESTED')) {
       throw new ApiError(409, 'Transcription is already queued or completed');
     }
+    const preferredLanguage = await resolveSenderPreferredLanguage(
+      message.senderId,
+      message.transcription?.language || 'en'
+    );
     message.transcription = {
       status: 'PENDING',
       text: '',
-      language: '',
+      language: preferredLanguage,
       error: '',
       completedAt: null,
       attempt: (message.transcription?.attempt || 0) + 1,
@@ -54,15 +66,21 @@ class MessageService {
         playedAt: null,
       }));
 
+    const messageType = (type || 'TEXT').toUpperCase();
+    const isVoiceWithUrl = messageType === 'VOICE' && Boolean(voiceUrl);
+    const preferredLanguage = isVoiceWithUrl
+      ? await resolveSenderPreferredLanguage(senderId, 'en')
+      : 'en';
+
     const message = await Message.create({
       conversationId,
       senderId,
-      type: (type || 'TEXT').toUpperCase(),
+      type: messageType,
       content: sanitizedContent,
       voiceUrl: voiceUrl ? voiceUrl.trim() : '',
       voiceDuration: Number(voiceDuration) || 0,
-      transcription: (type || 'TEXT').toUpperCase() === 'VOICE' && voiceUrl
-        ? { status: 'PENDING', attempt: 1 }
+      transcription: isVoiceWithUrl
+        ? { status: 'PENDING', language: preferredLanguage, attempt: 1 }
         : { status: 'NOT_REQUESTED' },
       status: 'SENT',
       recipientStatuses,
@@ -137,7 +155,14 @@ class MessageService {
         await Message.findByIdAndUpdate(message._id, {
           $set: { 'transcription.status': 'FAILED', 'transcription.error': 'Transcription queue is unavailable' },
         });
-        populated.transcription = { status: 'FAILED', text: '', language: '', error: 'Transcription queue is unavailable', completedAt: null, attempt: message.transcription.attempt || 1 };
+        populated.transcription = {
+          status: 'FAILED',
+          text: '',
+          language: preferredLanguage,
+          error: 'Transcription queue is unavailable',
+          completedAt: null,
+          attempt: message.transcription.attempt || 1,
+        };
         console.warn('[FC Transcription Queue Error]:', queueErr.message);
       }
     }

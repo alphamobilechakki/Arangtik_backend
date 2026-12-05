@@ -63,8 +63,11 @@ const userSchema = new mongoose.Schema(
         type: [Number],
       },
     },
-
-
+    preferredLanguage: {
+      type: String,
+      default: "en",
+      trim: true
+    },
     profileImage: {
       type: String,
       trim: true,

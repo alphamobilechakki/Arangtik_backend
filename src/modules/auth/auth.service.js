@@ -178,7 +178,7 @@ class AuthService {
    * If deviceData / fcmToken is provided, registers the device token for FCM push notifications.
    * If locationData is provided, saves user's GeoJSON location coordinates.
    */
-  async verifyOtp(phone, otp, name = '', deviceData = null, locationData = null) {
+  async verifyOtp(phone, otp, name = '', deviceData = null, locationData = null, preferredLanguage = undefined) {
       if (!phone || !otp) {
         throw new ApiError(400, 'Phone number and OTP are required');
       }
@@ -186,9 +186,13 @@ class AuthService {
       let userName = typeof name === 'string' ? name : '';
       let devicePayload = deviceData;
       let resolvedLocationPayload = locationData;
+      let resolvedPreferredLanguage = preferredLanguage;
       if (typeof name === 'object' && name !== null) {
         devicePayload = name;
         userName = name.name || '';
+        if (resolvedPreferredLanguage === undefined && name.preferredLanguage !== undefined) {
+          resolvedPreferredLanguage = name.preferredLanguage;
+        }
         if (
           !resolvedLocationPayload &&
           (name.location !== undefined ||
@@ -201,6 +205,9 @@ class AuthService {
           resolvedLocationPayload = name.location !== undefined ? name.location : name;
         }
       }
+
+      const trimmedPreferredLanguage =
+        typeof resolvedPreferredLanguage === 'string' ? resolvedPreferredLanguage.trim() : '';
 
       const resolvedLocation = this.parseAndValidateLocation(resolvedLocationPayload);
 
@@ -234,6 +241,7 @@ class AuthService {
           phone: formattedPhone,
           name: userName ? String(userName).trim() : '',
           role: 'user',
+          ...(trimmedPreferredLanguage ? { preferredLanguage: trimmedPreferredLanguage } : {}),
           ...(resolvedLocation ? { location: resolvedLocation } : {}),
         });
         isNewUser = true;
@@ -246,6 +254,10 @@ class AuthService {
         let shouldSave = false;
         if ((!user.name || user.name.trim() === '') && userName && userName.trim()) {
           user.name = userName.trim();
+          shouldSave = true;
+        }
+        if (trimmedPreferredLanguage && user.preferredLanguage !== trimmedPreferredLanguage) {
+          user.preferredLanguage = trimmedPreferredLanguage;
           shouldSave = true;
         }
         if (resolvedLocation) {
@@ -388,7 +400,10 @@ class AuthService {
       }
 
       if (updateData.preferredLanguage !== undefined) {
-        user.preferredLanguage = String(updateData.preferredLanguage).trim();
+        const trimmedLang = updateData.preferredLanguage === null ? '' : String(updateData.preferredLanguage).trim();
+        if (trimmedLang) {
+          user.preferredLanguage = trimmedLang;
+        }
       }
 
       // Handle location update / clearing

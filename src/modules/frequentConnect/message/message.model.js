@@ -71,7 +71,7 @@ const messageSchema = new mongoose.Schema(
         default: 'NOT_REQUESTED',
       },
       text: { type: String, trim: true, default: '' },
-      language: { type: String, trim: true, default: '' },
+      language: { type: String, trim: true, default: 'en' },
       error: { type: String, trim: true, default: '' },
       completedAt: { type: Date, default: null },
       attempt: { type: Number, default: 0, min: 0 },

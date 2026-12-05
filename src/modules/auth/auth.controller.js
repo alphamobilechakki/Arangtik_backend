@@ -25,6 +25,7 @@ class AuthController {
       phone,
       otp,
       name,
+      preferredLanguage,
       fcmToken,
       deviceToken,
       platform,
@@ -60,7 +61,7 @@ class AuthController {
           ? { latitude, longitude, lat, lng, coordinates }
           : undefined;
 
-    const result = await authService.verifyOtp(phone, otp, name, deviceData, locationData);
+    const result = await authService.verifyOtp(phone, otp, name, deviceData, locationData, preferredLanguage);
     return ApiResponse.success(res, result, 'Authentication successful');
   });
 
