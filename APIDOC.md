@@ -5417,7 +5417,7 @@ All routes below require `Authorization: Bearer <JWT>` and use the standard `{ s
 
 #### Add members and invitations
 
-`POST /api/fc/clusters/:id/members` is the preferred way to add people. It adds registered users and creates pending invitations for unregistered phone numbers. The legacy `POST /api/fc/invites` still works but delegates to the same member service.
+`POST /api/fc/clusters/:id/members` is the preferred way to add people. Every selected person receives a pending invitation, whether or not they already have an Arangtik account. Invitees become active members only after accepting. The legacy `POST /api/fc/invites` still delegates to the same member service.
 
 ```json
 // Request
@@ -5434,12 +5434,121 @@ All routes below require `Authorization: Bearer <JWT>` and use the standard `{ s
 
 `GET /api/fc/clusters/:id/members` returns active members by default. Admins can request pending invitations with `?includeInvitations=true`. `POST /api/fc/clusters/:id/leave` is the canonical leave route; `/clusters/:id/members/leave` remains compatible.
 
-Invitation management uses `GET /api/fc/invitations` to list invitations for clusters the caller administers and `POST /api/fc/invitations/:code/accept` to accept one. Acceptance requires the authenticated account phone to match the invited phone. Legacy `/api/fc/invites` routes remain available during client migration.
+#### Group invitation APIs
+
+All endpoints require `Authorization: Bearer <JWT>`. An invitee becomes an active group member only after accepting. A new account does not automatically accept invitations.
+
+**GET `/api/fc/invitations/incoming`** lists pending invitations for the authenticated user's account or phone number.
+
+```http
+GET /api/fc/invitations/incoming
+Authorization: Bearer <access_token>
+```
+
+Example response `data`:
 
 ```json
-// POST /api/fc/invitations/:code/accept response data
-{ "accepted": true, "clusterId": "...", "inviteCode": "..." }
+[
+  {
+    "invitationId": "member-subdocument-id",
+    "clusterId": "cluster-id",
+    "clusterName": "Weekend Plans",
+    "clusterIcon": "👥",
+    "invitedBy": {
+      "_id": "inviter-user-id",
+      "name": "Asha",
+      "profileImage": ""
+    },
+    "invitedAt": "2026-12-07T10:00:00.000Z",
+    "expiresAt": "2026-12-14T10:00:00.000Z"
+  }
+]
 ```
+
+**POST `/api/fc/invitations/:memberId/respond`** accepts or declines an invitation. `memberId` is the `invitationId` returned by the incoming-invitations endpoint. The authenticated account's phone must match the invited number.
+
+```http
+POST /api/fc/invitations/member-subdocument-id/respond
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+```json
+{ "action": "ACCEPT" }
+```
+
+Use `"DECLINE"` to decline. Example response `data`:
+
+```json
+{
+  "invitationId": "member-subdocument-id",
+  "clusterId": "cluster-id",
+  "status": "ACTIVE"
+}
+```
+
+For a decline, `status` is `DECLINED`. The legacy `GET /api/fc/invitations` still lists outgoing invitations; legacy `/api/fc/invites` routes remain available.
+
+#### Direct message request APIs
+
+All endpoints require `Authorization: Bearer <JWT>`. A first direct message creates a pending request. It is hidden from the recipient's normal conversation list until accepted. A reply or playing a voice message also accepts the request. Declined requests remain in the Requests list and cannot receive further messages.
+
+**GET `/api/fc/conversations/requests`** lists incoming pending and declined requests. Pagination is optional: `page` defaults to `1`; `limit` defaults to `20` and is capped at `50`.
+
+```http
+GET /api/fc/conversations/requests?page=1&limit=20
+Authorization: Bearer <access_token>
+```
+
+Example response `data` (fields omitted for brevity):
+
+```json
+{
+  "results": [
+    {
+      "_id": "conversation-id",
+      "type": "DIRECT",
+      "directRequest": {
+        "requesterId": {
+          "_id": "sender-user-id",
+          "name": "Sam",
+          "phone": "919876543210",
+          "profileImage": ""
+        },
+        "recipientId": "recipient-user-id",
+        "status": "PENDING",
+        "respondedAt": null
+      },
+      "lastMessage": {
+        "content": "Hi, can we talk?",
+        "type": "TEXT",
+        "sentAt": "2026-12-07T10:00:00.000Z"
+      }
+    }
+  ],
+  "pagination": { "total": 1, "page": 1, "limit": 20, "pages": 1 }
+}
+```
+
+**POST `/api/fc/conversations/:id/request-response`** lets the request recipient explicitly accept or decline. `id` is the conversation ID from the request list.
+
+```http
+POST /api/fc/conversations/conversation-id/request-response
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+```json
+{ "action": "ACCEPT" }
+```
+
+Use `"DECLINE"` to decline. Example response `data`:
+
+```json
+{ "conversationId": "conversation-id", "status": "ACCEPTED" }
+```
+
+The recipient can also accept by sending a reply or by marking a voice message `PLAYED` with the existing `PATCH /api/fc/messages/:id/status` endpoint.
 
 #### Home and search
 
@@ -5558,12 +5667,14 @@ This catalog is checked against the Express routers. `{id}` means cluster or con
 | PATCH | `/api/fc/clusters/reorder` | `{ order: [{ clusterId, priority }] }` | `{ modifiedCount, order }`. |
 | PATCH | `/api/fc/clusters/:id/features` | Feature IDs/codes or `{ action, featureId }` | Updated cluster feature selection. |
 | GET | `/api/fc/clusters/:id/wardrobes` | Path `id` | Accessible member wardrobe overview. |
-| POST | `/api/fc/clusters/:id/members` | `{ members: [{ phone, displayName? }] }` | `{ added, invited, alreadyExists, errors }`; requires cluster admin. |
+| POST | `/api/fc/clusters/:id/members` | `{ members: [{ phone, displayName? }] }` | `{ added: [], invited, alreadyExists, errors }`; selected users must accept before joining. |
 | GET | `/api/fc/clusters/:id/members` | Optional `?includeInvitations=true` | Active members; admins can opt in to pending invitations. |
 | DELETE | `/api/fc/clusters/:id/members/:memberId` | Path IDs | `{ removed, memberId }`; admin removes others, member may remove self. |
 | POST | `/api/fc/clusters/:id/leave` | Path `id` | `{ left, clusterId }`. |
 | POST | `/api/fc/clusters/:id/members/leave` | None | Legacy alias for cluster leave. |
 | GET | `/api/fc/invitations` | None | Pending invites for clusters caller administers. |
+| GET | `/api/fc/invitations/incoming` | None | Pending invitations addressed to caller. |
+| POST | `/api/fc/invitations/:memberId/respond` | `{ action: "ACCEPT" | "DECLINE" }` | Responds to a group invitation; phone/account must match. |
 | POST | `/api/fc/invitations/:code/accept` | Path `code` | `{ accepted, clusterId, inviteCode }`; phone must match. |
 | POST | `/api/fc/invites` | `{ phone, clusterId }` | Legacy invite creation; delegates to member logic. |
 | GET | `/api/fc/invites` | None | Legacy invitation-list path. |
@@ -5577,6 +5688,8 @@ This catalog is checked against the Express routers. `{id}` means cluster or con
 | POST | `/api/fc/conversations` | `{ participantId }` | Existing or newly created direct conversation. |
 | POST | `/api/fc/conversations/direct` | `{ participantId }` | Compatibility alias for direct conversation creation. |
 | GET | `/api/fc/conversations` | None | Conversation list with `unreadCount`, `isPinned`, and `isMuted`; pins sort first. |
+| GET | `/api/fc/conversations/requests` | Optional `page`, `limit` | Incoming direct-message requests, including declined requests. |
+| POST | `/api/fc/conversations/:id/request-response` | `{ action: "ACCEPT" | "DECLINE" }` | Recipient responds to a direct-message request. |
 | GET | `/api/fc/conversations/auto-delete-presets` | None | Supported auto-delete presets. |
 | GET | `/api/fc/conversations/:id` | Path `id` | Conversation details; participant only. |
 | PATCH | `/api/fc/conversations/:id/auto-delete` | `{ autoDelete?, autoDeleteMinutes?, autoDeleteMode? }` | Updated auto-delete settings. |

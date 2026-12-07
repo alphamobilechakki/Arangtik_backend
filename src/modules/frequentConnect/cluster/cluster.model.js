@@ -25,7 +25,7 @@ const clusterMemberSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['ACTIVE', 'INVITED', 'LEFT', 'REMOVED', 'EXPIRED'],
+      enum: ['ACTIVE', 'INVITED', 'DECLINED', 'LEFT', 'REMOVED', 'EXPIRED'],
       default: 'ACTIVE',
       uppercase: true,
     },
@@ -43,6 +43,10 @@ const clusterMemberSchema = new mongoose.Schema(
       default: null,
     },
     joinedAt: {
+      type: Date,
+      default: null,
+    },
+    respondedAt: {
       type: Date,
       default: null,
     },

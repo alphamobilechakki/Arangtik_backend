@@ -23,6 +23,20 @@ const getUserConversations = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, conversations, 'User conversations retrieved successfully');
 });
 
+const getDirectMessageRequests = asyncHandler(async (req, res) => {
+  const result = await conversationService.getDirectMessageRequests(req.user.id, req.query);
+  return ApiResponse.success(res, result, 'Direct message requests retrieved successfully');
+});
+
+const respondToDirectMessageRequest = asyncHandler(async (req, res) => {
+  const result = await conversationService.respondToDirectMessageRequest(
+    req.params.id,
+    req.user.id,
+    req.body?.action
+  );
+  return ApiResponse.success(res, result, 'Direct message request response saved');
+});
+
 /**
  * GET /api/fc/conversations/:id – Get details of a single conversation
  */
@@ -92,6 +106,8 @@ const updatePreferences = asyncHandler(async (req, res) => {
 module.exports = {
   createOrGetDirectConversation,
   getUserConversations,
+  getDirectMessageRequests,
+  respondToDirectMessageRequest,
   getConversationById,
   getConversationHistory,
   getAutoDeletePresets,

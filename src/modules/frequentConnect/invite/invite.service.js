@@ -70,6 +70,7 @@ class InviteService {
     member.userId = userId;
     member.status = 'ACTIVE';
     member.joinedAt = new Date();
+    member.respondedAt = new Date();
     member.displayName = user.name || member.displayName || '';
     member.inviteCode = null;
     member.inviteExpiresAt = null;
@@ -91,49 +92,95 @@ class InviteService {
     };
   }
 
-  /**
-   * Auto-accept all pending invites for a user's phone number
-   */
-  async autoAcceptPendingInvites(userId, phone) {
-    const formattedPhone = formatPhoneNumber(phone);
-    const user = await User.findById(userId).select('name phone').lean();
-
+  async getIncomingInvites(userId) {
+    const user = await User.findById(userId).select('phone').lean();
+    if (!user) throw new ApiError(404, 'User not found');
+    const phone = formatPhoneNumber(user.phone);
     const clusters = await Cluster.find({
-      'members.phone': formattedPhone,
-      'members.status': 'INVITED',
-    });
+      $or: [
+        { members: { $elemMatch: { userId, status: 'INVITED' } } },
+        { members: { $elemMatch: { phone, status: 'INVITED' } } },
+      ],
+    })
+      .populate('creatorId', 'name profileImage')
+      .lean();
 
-    let acceptedCount = 0;
+    return clusters.flatMap((cluster) =>
+      (cluster.members || [])
+        .filter((member) =>
+          member.status === 'INVITED' &&
+          (member.userId?.toString() === userId.toString() || member.phone === phone)
+        )
+        .map((member) => ({
+          invitationId: member._id,
+          clusterId: cluster._id,
+          clusterName: cluster.name,
+          clusterIcon: cluster.icon,
+          invitedBy: cluster.creatorId,
+          invitedAt: member.invitedAt,
+          expiresAt: member.inviteExpiresAt,
+        }))
+    );
+  }
 
-    for (const cluster of clusters) {
-      let modified = false;
-      cluster.members.forEach((m) => {
-        if (m.phone === formattedPhone && m.status === 'INVITED') {
-          if (m.inviteExpiresAt && new Date() > m.inviteExpiresAt) {
-            m.status = 'EXPIRED';
-            m.inviteCode = null;
-            modified = true;
-            return;
-          }
-          m.userId = userId;
-          m.status = 'ACTIVE';
-          m.joinedAt = new Date();
-          m.displayName = user?.name || m.displayName || '';
-          m.inviteCode = null;
-          m.inviteExpiresAt = null;
-          modified = true;
-          acceptedCount++;
-        }
-      });
-
-      if (modified) {
-        cluster.memberCount = cluster.members.filter((m) => m.status === 'ACTIVE').length;
-        await cluster.save();
-        await this._syncClusterParticipants(cluster._id);
-      }
+  async respondToInvite(memberId, userId, action) {
+    const normalizedAction = String(action || '').toUpperCase();
+    if (!['ACCEPT', 'DECLINE'].includes(normalizedAction)) {
+      throw new ApiError(400, 'action must be ACCEPT or DECLINE');
     }
 
-    return { accepted: acceptedCount };
+    const user = await User.findById(userId).select('phone name').lean();
+    if (!user) throw new ApiError(404, 'User not found');
+    const cluster = await Cluster.findOne({ 'members._id': memberId });
+    if (!cluster) throw new ApiError(404, 'Invitation not found');
+    const member = cluster.members.id(memberId);
+    if (!member || member.status !== 'INVITED') {
+      throw new ApiError(409, 'Invitation is no longer pending');
+    }
+    if (
+      member.phone !== formatPhoneNumber(user.phone) ||
+      (member.userId && member.userId.toString() !== userId.toString())
+    ) {
+      throw new ApiError(403, 'This invitation is not for your account');
+    }
+    if (member.inviteExpiresAt && new Date() > member.inviteExpiresAt) {
+      member.status = 'EXPIRED';
+      member.inviteCode = null;
+      member.inviteExpiresAt = null;
+      await cluster.save();
+      throw new ApiError(400, 'This invitation has expired');
+    }
+
+    member.respondedAt = new Date();
+    member.inviteCode = null;
+    member.inviteExpiresAt = null;
+    if (normalizedAction === 'ACCEPT') {
+      member.userId = userId;
+      member.status = 'ACTIVE';
+      member.joinedAt = member.respondedAt;
+      member.displayName = user.name || '';
+    } else {
+      member.status = 'DECLINED';
+    }
+    cluster.memberCount = cluster.members.filter((item) => item.status === 'ACTIVE').length;
+    try {
+      await cluster.save();
+    } catch (error) {
+      if (error.name === 'VersionError') {
+        throw new ApiError(409, 'Invitation changed during this request. Please retry.');
+      }
+      throw error;
+    }
+
+    if (normalizedAction === 'ACCEPT') {
+      await this._syncClusterParticipants(cluster._id);
+    }
+
+    return {
+      invitationId: member._id,
+      clusterId: cluster._id,
+      status: member.status,
+    };
   }
 
   async _syncClusterParticipants(clusterId) {

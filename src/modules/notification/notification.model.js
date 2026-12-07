@@ -33,6 +33,7 @@ const notificationSchema = new mongoose.Schema(
         'VENDOR_ACTIVATED',
         'SYSTEM',
         'FC_NEW_MESSAGE',
+        'FC_MESSAGE_REQUEST',
         'FC_VOICE_MESSAGE',
         'FC_WALKIE_TALKIE_REQUEST',
         'FC_CLUSTER_INVITATION',

@@ -37,6 +37,11 @@ class ConversationService {
       conversation = await Conversation.create({
         type: 'DIRECT',
         participants: [userId, targetUserId],
+        directRequest: {
+          requesterId: userId,
+          recipientId: targetUserId,
+          status: 'PENDING',
+        },
         autoDeleteMode: 'INHERIT',
       });
       const effective = await this.resolveEffectiveAutoDelete(conversation);
@@ -44,6 +49,16 @@ class ConversationService {
       conversation.autoDeleteMinutes = effective.minutes || 15;
       await conversation.save();
       conversation = await conversation.populate('participants', 'name phone profileImage status');
+    }
+
+    if (conversation.directRequest?.status === 'DECLINED') {
+      throw new ApiError(403, 'This direct message request was declined');
+    }
+    if (
+      conversation.directRequest?.status === 'PENDING' &&
+      conversation.directRequest.recipientId?.toString() === userId.toString()
+    ) {
+      throw new ApiError(409, 'This conversation is waiting for your response in message requests');
     }
 
     return conversation;
@@ -80,6 +95,21 @@ class ConversationService {
   async getUserConversations(userId) {
     const conversations = await Conversation.find({
       participants: userId,
+      $or: [
+        { type: 'CLUSTER' },
+        {
+          type: 'DIRECT',
+          $or: [
+            { 'directRequest.status': 'ACCEPTED' },
+            { 'directRequest.status': { $exists: false } },
+            {
+              'directRequest.status': 'PENDING',
+              'directRequest.requesterId': userId,
+              'lastMessage.sentAt': { $ne: null },
+            },
+          ],
+        },
+      ],
     })
       .populate('participants', 'name phone profileImage status')
       .populate('clusterId', 'name icon color priority type memberCount')
@@ -114,6 +144,93 @@ class ConversationService {
     await this._resolveConversationNames(conversations, userId);
 
     return conversations;
+  }
+
+  async getDirectMessageRequests(userId, query = {}) {
+    const page = Math.max(1, parseInt(query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(query.limit, 10) || 20));
+    const filter = {
+      type: 'DIRECT',
+      'directRequest.recipientId': userId,
+      'directRequest.status': { $in: ['PENDING', 'DECLINED'] },
+      'lastMessage.sentAt': { $ne: null },
+    };
+    const [conversations, total] = await Promise.all([
+      Conversation.find(filter)
+        .sort({ updatedAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('directRequest.requesterId', 'name phone profileImage')
+        .lean(),
+      Conversation.countDocuments(filter),
+    ]);
+
+    return {
+      results: conversations,
+      pagination: { total, page, limit, pages: Math.ceil(total / limit) || 1 },
+    };
+  }
+
+  async respondToDirectMessageRequest(conversationId, userId, action) {
+    const response = String(action || '').toUpperCase();
+    if (!['ACCEPT', 'DECLINE'].includes(response)) {
+      throw new ApiError(400, 'action must be ACCEPT or DECLINE');
+    }
+
+    const conversation = await Conversation.findOne({ _id: conversationId, type: 'DIRECT' });
+    if (!conversation) throw new ApiError(404, 'Message request not found');
+    if (conversation.directRequest?.recipientId?.toString() !== userId.toString()) {
+      throw new ApiError(403, 'Only the request recipient can respond');
+    }
+
+    const status = conversation.directRequest.status;
+    if (status === 'ACCEPTED' && response === 'ACCEPT') {
+      return { conversationId, status };
+    }
+    if (status === 'DECLINED' && response === 'DECLINE') {
+      return { conversationId, status };
+    }
+    if (status !== 'PENDING') {
+      throw new ApiError(409, 'Message request is no longer pending');
+    }
+
+    const nextStatus = response === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
+    const updatedConversation = await Conversation.findOneAndUpdate(
+      {
+        _id: conversationId,
+        type: 'DIRECT',
+        'directRequest.recipientId': userId,
+        'directRequest.status': 'PENDING',
+      },
+      {
+        $set: {
+          'directRequest.status': nextStatus,
+          'directRequest.respondedAt': new Date(),
+        },
+      },
+      { new: true }
+    ).select('directRequest.status');
+
+    if (!updatedConversation) {
+      const latest = await Conversation.findById(conversationId).select('directRequest.status').lean();
+      if (latest?.directRequest?.status === nextStatus) {
+        return { conversationId, status: nextStatus };
+      }
+      throw new ApiError(409, 'Message request was already answered');
+    }
+
+    try {
+      const { getIO } = require('../../../config/socket.config');
+      const io = getIO();
+      io.of('/fc').to(`user:${conversation.directRequest.requesterId}`).emit('message-request-updated', {
+        conversationId: conversation._id,
+        status: nextStatus,
+      });
+    } catch (_) {
+      // Realtime updates are optional; clients can refresh the request list.
+    }
+
+    return { conversationId, status: nextStatus };
   }
 
   async updateUserPreferences(conversationId, userId, updates = {}) {

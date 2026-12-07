@@ -22,6 +22,27 @@ const conversationSchema = new mongoose.Schema(
         required: true,
       },
     ],
+    directRequest: {
+      requesterId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      recipientId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      status: {
+        type: String,
+        enum: ['PENDING', 'ACCEPTED', 'DECLINED'],
+        default: 'ACCEPTED',
+      },
+      respondedAt: {
+        type: Date,
+        default: null,
+      },
+    },
     userPreferences: [
       {
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

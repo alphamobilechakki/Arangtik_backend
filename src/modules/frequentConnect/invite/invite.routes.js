@@ -7,6 +7,8 @@ const inviteController = require('./invite.controller');
 router.use(protect);
 
 router.post('/', inviteController.createInvite);
+router.get('/incoming', inviteController.getIncomingInvites);
+router.post('/:memberId/respond', inviteController.respondToInvite);
 router.post('/respond', inviteController.acceptInvite);
 router.get('/', inviteController.getSentInvites);
 router.post('/:code/accept', inviteController.acceptInvite);

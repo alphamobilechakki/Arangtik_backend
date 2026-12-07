@@ -34,8 +34,24 @@ const getSentInvites = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, invites, 'Invites retrieved successfully');
 });
 
+const getIncomingInvites = asyncHandler(async (req, res) => {
+  const invites = await inviteService.getIncomingInvites(req.user.id);
+  return ApiResponse.success(res, invites, 'Incoming group invitations retrieved successfully');
+});
+
+const respondToInvite = asyncHandler(async (req, res) => {
+  const result = await inviteService.respondToInvite(
+    req.params.memberId,
+    req.user.id,
+    req.body?.action
+  );
+  return ApiResponse.success(res, result, 'Group invitation response saved');
+});
+
 module.exports = {
   createInvite,
   acceptInvite,
   getSentInvites,
+  getIncomingInvites,
+  respondToInvite,
 };

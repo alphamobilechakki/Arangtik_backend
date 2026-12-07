@@ -7,9 +7,7 @@ const { formatPhoneNumber } = require('../../../utils/sms.service');
 
 class MemberService {
   /**
-   * Add members to a cluster by phone number directly within cluster.members
-   * - If the phone belongs to an existing Arangtik user -> add as ACTIVE member
-   * - If the phone is not registered -> add as INVITED member with inviteCode
+   * Add selected people as pending invitations. They become active only after accepting.
    */
   async addMembers(clusterId, userId, members) {
     const cluster = await Cluster.findById(clusterId);
@@ -56,7 +54,7 @@ class MemberService {
       alreadyExists: [],
       errors: [],
     };
-    const addedUsers = [];
+    const invitedUsers = [];
 
     for (const memberData of normalizedMembers) {
       try {
@@ -84,57 +82,30 @@ class MemberService {
         // Check if this phone belongs to a registered Arangtik user
         const existingUser = await User.findOne({ phone }).select('_id phone name').lean();
 
-        if (existingUser) {
-          // Add as active member directly (store only profile name on shared cluster)
-          const newMemberObj = {
-            userId: existingUser._id,
-            phone,
-            displayName: existingUser.name || '',
-            role: 'MEMBER',
-            status: 'ACTIVE',
-            joinedAt: new Date(),
-          };
+        const inviteCode = crypto.randomBytes(6).toString('hex');
+        const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        cluster.members.push({
+          userId: existingUser?._id || null,
+          phone,
+          displayName: '',
+          role: 'MEMBER',
+          status: 'INVITED',
+          inviteCode,
+          inviteExpiresAt: expiresAt,
+          invitedAt: new Date(),
+        });
 
-          cluster.members.push(newMemberObj);
-          const savedMember = cluster.members[cluster.members.length - 1];
-
-          results.added.push({
-            memberId: savedMember._id,
-            userId: existingUser._id,
-            phone,
-            displayName: displayName || existingUser.name || '',
-            status: 'ACTIVE',
-          });
-
-          addedUsers.push(existingUser._id);
-        } else {
-          // Phone not registered – add as INVITED with inviteCode
-          const inviteCode = crypto.randomBytes(6).toString('hex');
-          const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-          const newMemberObj = {
-            userId: null,
-            phone,
-            displayName: '',
-            role: 'MEMBER',
-            status: 'INVITED',
-            inviteCode,
-            inviteExpiresAt: expiresAt,
-            invitedAt: new Date(),
-          };
-
-          cluster.members.push(newMemberObj);
-          const savedMember = cluster.members[cluster.members.length - 1];
-
-          results.invited.push({
-            memberId: savedMember._id,
-            phone,
-            displayName,
-            status: 'INVITED',
-            inviteCode,
-            expiresAt,
-          });
-        }
+        const savedMember = cluster.members[cluster.members.length - 1];
+        results.invited.push({
+          memberId: savedMember._id,
+          userId: existingUser?._id || null,
+          phone,
+          displayName,
+          status: 'INVITED',
+          inviteCode,
+          expiresAt,
+        });
+        if (existingUser) invitedUsers.push(existingUser._id);
       } catch (err) {
         if (err instanceof ApiError) throw err;
         results.errors.push({
@@ -156,16 +127,16 @@ class MemberService {
       throw err;
     }
 
-    if (addedUsers.length) {
+    if (invitedUsers.length) {
       try {
         const notificationService = require('../../notification/notification.service');
         const inviter = await User.findById(userId).select('name').lean();
-        for (const addedUserId of addedUsers) {
+        for (const invitedUserId of invitedUsers) {
           try {
-            await notificationService.sendToUser(addedUserId, {
-              title: 'Added to Cluster',
-              body: `${inviter?.name || 'Someone'} added you to "${cluster.name}" cluster`,
-              type: 'FC_MEMBER_ADDED',
+            await notificationService.sendToUser(invitedUserId, {
+              title: 'Group invitation',
+              body: `${inviter?.name || 'Someone'} invited you to "${cluster.name}"`,
+              type: 'FC_CLUSTER_INVITATION',
               data: { clusterId: clusterId.toString(), clusterName: cluster.name },
             });
           } catch (notifErr) {

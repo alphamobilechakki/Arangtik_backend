@@ -2566,6 +2566,7 @@ paths:
       tags:
         - "Frequent Connect (Clusters & Messaging)"
       summary: List User Conversations
+      description: Lists accepted direct chats and clusters. Pending direct requests appear in the requester's list only; they are hidden from the recipient's normal conversation list.
       security:
         - BearerAuth: []
       responses:
@@ -2881,6 +2882,152 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/FCMessage"
+  "/fc/conversations/requests":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: List incoming direct message requests
+      description: Includes pending and declined requests addressed to the authenticated user. Accepted requests move to the normal conversation list.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        200:
+          description: Paginated direct message requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Direct message requests retrieved successfully
+                  data:
+                    type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            _id:
+                              type: string
+                            type:
+                              type: string
+                              enum: [DIRECT]
+                            directRequest:
+                              type: object
+                              properties:
+                                requesterId:
+                                  type: object
+                                  properties:
+                                    _id:
+                                      type: string
+                                    name:
+                                      type: string
+                                    phone:
+                                      type: string
+                                    profileImage:
+                                      type: string
+                                recipientId:
+                                  type: string
+                                status:
+                                  type: string
+                                  enum: [PENDING, DECLINED]
+                                respondedAt:
+                                  type: string
+                                  format: date-time
+                                  nullable: true
+                            lastMessage:
+                              type: object
+                              properties:
+                                content:
+                                  type: string
+                                type:
+                                  type: string
+                                  enum: [TEXT, VOICE, WALKIE_TALKIE]
+                                sentAt:
+                                  type: string
+                                  format: date-time
+                      pagination:
+                        type: object
+                        properties:
+                          total:
+                            type: integer
+                          page:
+                            type: integer
+                          limit:
+                            type: integer
+                          pages:
+                            type: integer
+  "/fc/conversations/{id}/request-response":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Accept or decline a direct message request
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [ACCEPT, DECLINE]
+      responses:
+        200:
+          description: Request response saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Direct message request response saved
+                  data:
+                    type: object
+                    properties:
+                      conversationId:
+                        type: string
+                      status:
+                        type: string
+                        enum: [ACCEPTED, DECLINED]
   "/fc/messages/{id}/transcription/retry":
     post:
       tags:
@@ -3032,6 +3179,109 @@ paths:
       responses:
         200:
           description: Pending invitation list.
+  "/fc/invitations/incoming":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: List incoming group invitations
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Invitations addressed to the authenticated user's account or phone number.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Incoming group invitations retrieved successfully
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        invitationId:
+                          type: string
+                        clusterId:
+                          type: string
+                        clusterName:
+                          type: string
+                        clusterIcon:
+                          type: string
+                        invitedBy:
+                          type: object
+                          properties:
+                            _id:
+                              type: string
+                            name:
+                              type: string
+                            profileImage:
+                              type: string
+                        invitedAt:
+                          type: string
+                          format: date-time
+                        expiresAt:
+                          type: string
+                          format: date-time
+  "/fc/invitations/{memberId}/respond":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Accept or decline a group invitation
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [ACCEPT, DECLINE]
+      responses:
+        200:
+          description: Group invitation response saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statusCode:
+                    type: integer
+                    example: 200
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Group invitation response saved
+                  data:
+                    type: object
+                    properties:
+                      invitationId:
+                        type: string
+                      clusterId:
+                        type: string
+                      status:
+                        type: string
+                        enum: [ACTIVE, DECLINED]
   "/fc/invitations/{code}/accept":
     post:
       tags:

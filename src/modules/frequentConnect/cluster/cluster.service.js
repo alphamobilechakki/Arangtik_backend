@@ -96,8 +96,13 @@ class ClusterService {
       try {
         const memberService = require('../member/member.service');
         await memberService.addMembers(cluster._id, userId, data.members);
-      } catch (memErr) {
-        console.warn('[Cluster Creation]: Error adding initial members:', memErr.message);
+      } catch (error) {
+        if (cluster.conversationId) {
+          const Conversation = require('../conversation/conversation.model');
+          await Conversation.deleteOne({ _id: cluster.conversationId });
+        }
+        await Cluster.deleteOne({ _id: cluster._id });
+        throw error;
       }
     }
 

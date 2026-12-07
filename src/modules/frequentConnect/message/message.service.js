@@ -52,6 +52,23 @@ class MessageService {
   async sendMessage(conversationId, senderId, data) {
     const conversation = await conversationService.getConversationById(conversationId, senderId);
 
+    const directRequest = conversation.type === 'DIRECT' ? conversation.directRequest : null;
+    if (directRequest?.status === 'DECLINED') {
+      throw new ApiError(403, 'This message request was declined');
+    }
+    if (directRequest?.status === 'PENDING') {
+      if (directRequest.recipientId.toString() === senderId.toString()) {
+        await conversationService.respondToDirectMessageRequest(conversationId, senderId, 'ACCEPT');
+        directRequest.status = 'ACCEPTED';
+      } else if (directRequest.requesterId.toString() !== senderId.toString()) {
+        throw new ApiError(403, 'You cannot send messages in this request');
+      }
+    }
+    const isInitialDirectRequest =
+      directRequest?.status === 'PENDING' &&
+      directRequest.requesterId.toString() === senderId.toString() &&
+      !conversation.lastMessage?.sentAt;
+
     const { content, type = 'TEXT', voiceUrl = '', voiceDuration = 0 } = data;
     const sanitizedContent = sanitizeMessageContent(content);
 
@@ -111,8 +128,16 @@ class MessageService {
       const io = getIO();
       const fcNamespace = io.of('/fc');
 
-      // Emit to real-time conversation room
-      fcNamespace.to(`conversation:${conversationId}`).emit('new-message', populated);
+      if (isInitialDirectRequest) {
+        const recipientId = directRequest.recipientId.toString();
+        fcNamespace.to(`user:${recipientId}`).emit('message-request', {
+          conversationId: conversationId.toString(),
+          message: populated,
+        });
+        fcNamespace.to(`conversation:${conversationId}`).emit('new-message', populated);
+      } else {
+        fcNamespace.to(`conversation:${conversationId}`).emit('new-message', populated);
+      }
 
       // Offline FCM push notifications
       for (const participant of conversation.participants) {
@@ -131,9 +156,11 @@ class MessageService {
           const body = message.type === 'TEXT' ? message.content : `Sent a ${message.type.toLowerCase()} message`;
 
           notificationService.sendToUser(participantId, {
-            title,
+            title: isInitialDirectRequest ? 'New message request' : title,
             body,
-            type: message.type === 'VOICE' ? 'FC_VOICE_MESSAGE' : 'FC_NEW_MESSAGE',
+            type: isInitialDirectRequest
+              ? 'FC_MESSAGE_REQUEST'
+              : message.type === 'VOICE' ? 'FC_VOICE_MESSAGE' : 'FC_NEW_MESSAGE',
             data: {
               conversationId: conversationId.toString(),
               messageId: message._id.toString(),
@@ -246,10 +273,23 @@ class MessageService {
       recipientEntry.seenAt = now;
     }
 
+    let shouldAcceptDirectRequest = false;
     if (statusUpper === 'PLAYED') {
       recipientEntry.playedAt = now;
       if (!recipientEntry.seenAt) {
         recipientEntry.seenAt = now;
+      }
+
+      if (message.type === 'VOICE') {
+        const directRequest = await Conversation.findOne({
+          _id: message.conversationId,
+          type: 'DIRECT',
+          'directRequest.recipientId': userId,
+          'directRequest.status': 'PENDING',
+        }).select('_id');
+        if (directRequest) {
+          shouldAcceptDirectRequest = true;
+        }
       }
     }
 
@@ -281,6 +321,14 @@ class MessageService {
     }
 
     await message.save();
+
+    if (shouldAcceptDirectRequest) {
+      await conversationService.respondToDirectMessageRequest(
+        message.conversationId,
+        userId,
+        'ACCEPT'
+      );
+    }
 
     return {
       messageId: message._id,

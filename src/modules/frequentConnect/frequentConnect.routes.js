@@ -23,6 +23,8 @@ router.use('/clusters/:id/members', memberRoutes);
 router.use('/invites', inviteRoutes);
 // Canonical invitation reads/acceptance. Legacy /invites creation/respond aliases remain temporarily.
 router.get('/invitations', protect, inviteController.getSentInvites);
+router.get('/invitations/incoming', protect, inviteController.getIncomingInvites);
+router.post('/invitations/:memberId/respond', protect, inviteController.respondToInvite);
 router.post('/invitations/:code/accept', protect, inviteController.acceptInvite);
 
 // Conversations and message handling
