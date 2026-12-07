@@ -5494,7 +5494,35 @@ All contact endpoints are user-specific and require authentication. Phone number
 { "syncedCount": 1, "registered": [], "unregistered": [{ "phone": "+919876543210", "savedName": "Sam" }] }
 ```
 
-`GET /api/fc/contacts` returns the caller's saved contacts, sorted by saved name. `PUT /api/fc/contacts` creates or updates one private name:
+`GET /api/fc/contacts` returns the caller's saved contacts, sorted by saved name. It accepts optional `q` (search saved name or phone), `page` (default `1`), and `limit` (default `20`, maximum `50`) query parameters. Each result includes `isRegistered` and `contactUserId` (the matching Arangtik profile or `null`). Registration is checked against current user accounts, so a contact who registers after the last sync is shown as registered without another phonebook sync. Example response `data`:
+
+```json
+{
+  "results": [
+    {
+      "phone": "919876543210",
+      "savedName": "Sam",
+      "isRegistered": true,
+      "contactUserId": {
+        "_id": "...",
+        "name": "Sam Sharma",
+        "phone": "919876543210",
+        "profileImage": "",
+        "status": "active"
+      }
+    },
+    {
+      "phone": "919123456780",
+      "savedName": "Riya",
+      "isRegistered": false,
+      "contactUserId": null
+    }
+  ],
+  "pagination": { "total": 2, "page": 1, "limit": 20, "pages": 1 }
+}
+```
+
+`PUT /api/fc/contacts` creates or updates one private name:
 
 ```json
 // Request

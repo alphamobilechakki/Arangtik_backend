@@ -14,7 +14,7 @@ const syncContacts = asyncHandler(async (req, res) => {
  * GET /api/fc/contacts – List saved contacts for current user
  */
 const getContacts = asyncHandler(async (req, res) => {
-  const contacts = await contactService.getContacts(req.user.id);
+  const contacts = await contactService.getContacts(req.user.id, req.query);
   return ApiResponse.success(res, contacts, 'Contacts retrieved successfully');
 });
 

@@ -30,19 +30,26 @@ class ContactService {
     }
 
     const deduped = new Map();
+    let skippedCount = 0;
     for (const item of contacts) {
       const normalizedPhone = formatPhoneNumber(item?.phone);
       const rawName = item?.savedName ?? item?.name ?? item?.displayName ?? '';
       const savedName = String(rawName).trim();
 
-      if (!normalizedPhone || normalizedPhone.length < 10 || !savedName) {
+      if (
+        !normalizedPhone ||
+        normalizedPhone.length < 10 ||
+        !savedName ||
+        savedName.length > 100
+      ) {
+        skippedCount += 1;
         continue;
       }
       deduped.set(normalizedPhone, savedName);
     }
 
     if (deduped.size === 0) {
-      return { syncedCount: 0, registered: [], unregistered: [] };
+      return { syncedCount: 0, skippedCount, registered: [], unregistered: [] };
     }
 
     const phones = Array.from(deduped.keys());
@@ -95,6 +102,7 @@ class ContactService {
 
     return {
       syncedCount: phones.length,
+      skippedCount,
       registered,
       unregistered,
     };
@@ -130,13 +138,61 @@ class ContactService {
   }
 
   /**
-   * List all saved contacts for an owner.
+   * List saved contacts and resolve current Arangtik registrations by phone.
    */
-  async getContacts(ownerId) {
-    return Contact.find({ ownerId })
-      .populate('contactUserId', 'name phone profileImage status')
-      .sort({ savedName: 1 })
-      .lean();
+  async getContacts(ownerId, query = {}) {
+    const parsedPage = Math.max(1, parseInt(query.page, 10) || 1);
+    const parsedLimit = Math.min(50, Math.max(1, parseInt(query.limit, 10) || 20));
+    const skip = (parsedPage - 1) * parsedLimit;
+    const filter = { ownerId };
+    const searchTerm = typeof query.q === 'string' ? query.q.trim() : '';
+
+    if (searchTerm) {
+      const escapedTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchConditions = [{ savedName: { $regex: escapedTerm, $options: 'i' } }];
+      const phoneDigits = searchTerm.replace(/\D/g, '');
+      if (phoneDigits) {
+        searchConditions.push({ phone: { $regex: phoneDigits } });
+      }
+      filter.$or = searchConditions;
+    }
+
+    const [contacts, total] = await Promise.all([
+      Contact.find(filter)
+        .sort({ savedName: 1, _id: 1 })
+        .skip(skip)
+        .limit(parsedLimit)
+        .lean(),
+      Contact.countDocuments(filter),
+    ]);
+
+    // Resolve by phone at read time so contacts who register after the last
+    // sync appear as registered without requiring another device sync.
+    const users = contacts.length
+      ? await User.find({ phone: { $in: contacts.map((contact) => contact.phone) } })
+          .select('_id phone name profileImage status')
+          .lean()
+      : [];
+    const userByPhone = new Map(users.map((user) => [user.phone, user]));
+
+    const results = contacts.map((contact) => {
+      const contactUser = userByPhone.get(contact.phone) || null;
+      return {
+        ...contact,
+        contactUserId: contactUser,
+        isRegistered: Boolean(contactUser),
+      };
+    });
+
+    return {
+      results,
+      pagination: {
+        total,
+        page: parsedPage,
+        limit: parsedLimit,
+        pages: Math.ceil(total / parsedLimit) || 1,
+      },
+    };
   }
 
   /**
