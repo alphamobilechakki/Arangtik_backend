@@ -5699,6 +5699,8 @@ This catalog is checked against the Express routers. `{id}` means cluster or con
 | POST | `/api/fc/conversations/:id/messages` | `{ content, type? }` | Created message. |
 | GET | `/api/fc/conversations/:id/history` | `?limit=&before=` | Paginated conversation history. |
 | POST | `/api/fc/conversations/:id/voice` | Multipart: required `audio`, optional `duration`, `caption` | Created voice message, with transcription status fields. |
+| GET | `/api/fc/messages/voice-queue` | None | Caller’s incoming unseen and unplayed voice notes, oldest first, with voice URL and sender `username`/display name. |
+| POST | `/api/fc/messages/voice-queue/seen` | `{ messageIds: string[] }` (max 500) | Marks those caller-owned voice notes seen after playback; returns `{ updatedCount, messageIds }`. |
 | PATCH | `/api/fc/messages/:id/status` | `{ status: DELIVERED\|SEEN\|PLAYED }` | Updated recipient/message status. |
 | POST | `/api/fc/messages/:id/transcription/retry` | Path `id`; failed voice message | `{ messageId, status: PENDING }`; caller must belong to conversation. |
 

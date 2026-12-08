@@ -41,6 +41,34 @@ const updateStatus = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Message status updated successfully');
 });
 
+/**
+ * GET /api/fc/messages/voice-queue – Return this user's unseen, unplayed voice notes.
+ */
+const getVoiceQueue = asyncHandler(async (req, res) => {
+  const result = await messageService.getVoiceQueue(req.user.id);
+  return ApiResponse.success(res, result, 'Voice queue retrieved successfully');
+});
+
+/**
+ * POST /api/fc/messages/voice-queue/seen – Mark queued voice notes seen after playback.
+ */
+const markVoiceQueueSeen = asyncHandler(async (req, res) => {
+  const { messageIds } = req.body || {};
+  const mongoose = require('mongoose');
+  if (
+    !Array.isArray(messageIds) ||
+    messageIds.length > 500 ||
+    messageIds.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'messageIds must be an array of up to 500 valid message ID strings',
+    });
+  }
+  const result = await messageService.markVoiceQueueSeen(req.user.id, messageIds);
+  return ApiResponse.success(res, result, 'Voice notes marked as seen');
+});
+
 const retryTranscription = asyncHandler(async (req, res) => {
   const result = await messageService.retryVoiceTranscription(req.params.id, req.user.id);
   return ApiResponse.success(res, result, 'Voice transcription queued');
@@ -78,5 +106,7 @@ module.exports = {
   sendVoiceMessage,
   getMessages,
   updateStatus,
+  getVoiceQueue,
+  markVoiceQueueSeen,
   retryTranscription,
 };

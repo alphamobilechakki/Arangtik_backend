@@ -8,6 +8,73 @@ const { resolveUserPreferredLanguage } = require('./transcription.service');
 const ApiError = require('../../../utils/apiError');
 
 class MessageService {
+  /** Fetch incoming voice notes this user has neither seen nor played, oldest first. */
+  async getVoiceQueue(userId) {
+    const messages = await Message.find({
+      type: 'VOICE',
+      voiceUrl: { $ne: '' },
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+      recipientStatuses: {
+        $elemMatch: {
+          userId,
+          seenAt: null,
+          playedAt: null,
+          status: { $nin: ['SEEN', 'PLAYED'] },
+        },
+      },
+    })
+      .sort({ createdAt: 1, _id: 1 })
+      .populate('senderId', 'name phone profileImage')
+      .lean();
+
+    const phones = messages.map((message) => message.senderId?.phone).filter(Boolean);
+    const savedNameMap = await contactService.getSavedNameMap(userId, phones);
+    const queue = messages.map((message) => {
+      const sender = message.senderId;
+      if (!sender) return message;
+      const resolved = contactService.resolveName(
+        { phone: sender.phone, profileName: sender.name },
+        savedNameMap
+      );
+      return {
+        ...message,
+        senderId: {
+          ...sender,
+          username: resolved.displayName,
+          displayName: resolved.displayName,
+          profileName: resolved.profileName,
+          isSavedContact: resolved.isSavedContact,
+          savedName: resolved.savedName,
+        },
+      };
+    });
+
+    return { messages: queue, count: queue.length };
+  }
+
+  /** Mark only the caller's queued voice notes as seen; never modifies other recipients. */
+  async markVoiceQueueSeen(userId, messageIds) {
+    const uniqueIds = [...new Set(messageIds)];
+    if (uniqueIds.length === 0) return { updatedCount: 0, messageIds: [] };
+
+    const messages = await Message.find({
+      _id: { $in: uniqueIds },
+      type: 'VOICE',
+      recipientStatuses: { $elemMatch: { userId } },
+    }).select('_id');
+    if (messages.length !== uniqueIds.length) {
+      throw new ApiError(403, 'One or more messages are not voice notes available to this user');
+    }
+
+    const results = await Promise.all(
+      uniqueIds.map((messageId) => this.updateMessageStatus(messageId, userId, 'SEEN'))
+    );
+    return {
+      updatedCount: results.length,
+      messageIds: results.map((result) => result.messageId),
+    };
+  }
+
   async retryVoiceTranscription(messageId, userId) {
     const message = await Message.findById(messageId);
     if (!message || message.type !== 'VOICE') throw new ApiError(404, 'Voice message not found');
@@ -260,8 +327,11 @@ class MessageService {
     }
 
     const now = new Date();
-    recipientEntry.status = statusUpper;
-    recipientEntry.statusAt = now;
+    const statusOrder = { SENT: 0, DELIVERED: 1, SEEN: 2, PLAYED: 3 };
+    if ((statusOrder[statusUpper] ?? -1) > (statusOrder[recipientEntry.status] ?? -1)) {
+      recipientEntry.status = statusUpper;
+      recipientEntry.statusAt = now;
+    }
 
     if (statusUpper === 'SEEN' && !recipientEntry.seenAt) {
       recipientEntry.seenAt = now;

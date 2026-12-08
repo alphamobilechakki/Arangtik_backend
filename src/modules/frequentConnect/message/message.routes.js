@@ -7,6 +7,8 @@ const messageController = require('./message.controller');
 router.use(protect);
 
 // Status updates (DELIVERED, SEEN, PLAYED)
+router.get('/voice-queue', messageController.getVoiceQueue);
+router.post('/voice-queue/seen', messageController.markVoiceQueueSeen);
 router.patch('/:id/status', messageController.updateStatus);
 router.post('/:id/transcription/retry', messageController.retryTranscription);
 

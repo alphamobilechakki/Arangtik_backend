@@ -3142,6 +3142,43 @@ paths:
       responses:
         201:
           description: Voice message created with transcription status.
+  "/fc/messages/voice-queue":
+    get:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Get caller's unseen and unplayed voice-note queue
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Voice notes in oldest-first playback order, including sender username and voice URL.
+  "/fc/messages/voice-queue/seen":
+    post:
+      tags:
+        - "Frequent Connect (Clusters & Messaging)"
+      summary: Mark voice-queue items as seen after playback
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageIds]
+              properties:
+                messageIds:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+      responses:
+        200:
+          description: Caller-owned voice notes marked as seen.
+        400:
+          description: Invalid messageIds.
+        403:
+          description: A message is not a voice note available to the caller.
   "/fc/messages/{id}/status":
     patch:
       tags:
