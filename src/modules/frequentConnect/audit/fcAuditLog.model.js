@@ -35,6 +35,7 @@ const fcAuditLogSchema = new mongoose.Schema(
         'INVITE_ACCEPTED',
         'MESSAGE_SENT',
         'MESSAGE_STATUS_UPDATED',
+        'MESSAGE_DELETED_FOR_EVERYONE',
         'MESSAGE_SAVED',
         'MESSAGE_UNSAVED',
         'VOICE_UPLOADED',

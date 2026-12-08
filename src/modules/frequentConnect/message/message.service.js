@@ -5,7 +5,11 @@ const conversationService = require('../conversation/conversation.service');
 const contactService = require('../contact/contact.service');
 const { sanitizeMessageContent } = require('./message.validation');
 const { resolveUserPreferredLanguage } = require('./transcription.service');
+const { deleteVoiceFileIfExists } = require('../../../utils/voiceFile.util');
+const fcAuditLogService = require('../audit/fcAuditLog.service');
 const ApiError = require('../../../utils/apiError');
+
+const DELETED_MESSAGE_PLACEHOLDER = 'This message was deleted.';
 
 class MessageService {
   /** Fetch incoming voice notes this user has neither seen nor played, oldest first. */
@@ -13,6 +17,7 @@ class MessageService {
     const messages = await Message.find({
       type: 'VOICE',
       voiceUrl: { $ne: '' },
+      deletedForEveryone: { $ne: true },
       $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
       recipientStatuses: {
         $elemMatch: {
@@ -60,6 +65,7 @@ class MessageService {
     const messages = await Message.find({
       _id: { $in: uniqueIds },
       type: 'VOICE',
+      deletedForEveryone: { $ne: true },
       recipientStatuses: { $elemMatch: { userId } },
     }).select('_id');
     if (messages.length !== uniqueIds.length) {
@@ -75,9 +81,142 @@ class MessageService {
     };
   }
 
+  /** Delete selected messages for everyone when sent by the caller and not yet auto-deleted. */
+  async deleteMessagesForEveryone(userId, messageIds) {
+    const uniqueIds = [...new Set(messageIds)];
+    const now = new Date();
+    const messages = await Message.find({ _id: { $in: uniqueIds } }).lean();
+    const messageById = new Map(messages.map((message) => [message._id.toString(), message]));
+    const conversationIds = [...new Set(messages.map((message) => message.conversationId.toString()))];
+    const accessibleConversations = await Conversation.find({
+      _id: { $in: conversationIds },
+      participants: userId,
+    }).select('_id').lean();
+    const accessibleConversationIds = new Set(accessibleConversations.map((conversation) => conversation._id.toString()));
+    const results = [];
+
+    for (const messageId of uniqueIds) {
+      const message = messageById.get(messageId);
+      if (
+        !message ||
+        message.senderId.toString() !== userId.toString() ||
+        !accessibleConversationIds.has(message.conversationId.toString())
+      ) {
+        results.push({ messageId, status: 'NOT_FOUND_OR_NOT_AUTHORIZED' });
+        continue;
+      }
+
+      if (message.deletedForEveryone) {
+        results.push({ messageId, status: 'ALREADY_DELETED' });
+        continue;
+      }
+
+      if (message.expiresAt && new Date(message.expiresAt) <= now) {
+        results.push({ messageId, status: 'AUTO_DELETE_ELAPSED' });
+        continue;
+      }
+
+      const tombstone = await Message.findOneAndUpdate(
+        {
+          _id: message._id,
+          senderId: userId,
+          deletedForEveryone: { $ne: true },
+          $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+        },
+        {
+          $set: {
+            deletedForEveryone: true,
+            deletedForEveryoneAt: now,
+            deletedForEveryoneBy: userId,
+            originalType: message.type,
+            content: DELETED_MESSAGE_PLACEHOLDER,
+            voiceUrl: '',
+            voiceDuration: 0,
+            transcription: {
+              status: 'NOT_REQUESTED',
+              text: '',
+              language: 'en',
+              error: '',
+              completedAt: null,
+              attempt: 0,
+            },
+          },
+        },
+        { new: false }
+      ).lean();
+
+      if (!tombstone) {
+        const latest = await Message.findById(message._id).select('deletedForEveryone expiresAt').lean();
+        results.push({
+          messageId,
+          status: latest?.deletedForEveryone
+            ? 'ALREADY_DELETED'
+            : latest?.expiresAt && new Date(latest.expiresAt) <= new Date()
+              ? 'AUTO_DELETE_ELAPSED'
+              : 'NOT_DELETED',
+        });
+        continue;
+      }
+
+      if (tombstone.type === 'VOICE') deleteVoiceFileIfExists(tombstone.voiceUrl);
+
+      const conversationUpdate = await Conversation.updateOne(
+        { _id: tombstone.conversationId, 'lastMessage.messageId': tombstone._id },
+        { $set: { 'lastMessage.content': DELETED_MESSAGE_PLACEHOLDER, updatedAt: now } }
+      );
+
+      try {
+        const { getIO } = require('../../../config/socket.config');
+        const room = getIO().of('/fc').to(`conversation:${tombstone.conversationId}`);
+        room.emit('message-deleted-for-everyone', {
+          messageId: tombstone._id,
+          conversationId: tombstone.conversationId,
+          senderId: tombstone.senderId,
+          type: tombstone.type,
+          deletedForEveryone: true,
+          deletedForEveryoneAt: now,
+          content: DELETED_MESSAGE_PLACEHOLDER,
+        });
+        if (conversationUpdate.modifiedCount > 0) {
+          room.emit('conversation-updated', {
+            conversationId: tombstone.conversationId,
+            lastMessage: {
+              messageId: tombstone._id,
+              content: DELETED_MESSAGE_PLACEHOLDER,
+              senderId: tombstone.senderId,
+              type: tombstone.type,
+              sentAt: tombstone.createdAt,
+            },
+          });
+        }
+      } catch (socketError) {
+        // Socket may not be initialized for API or test contexts.
+      }
+
+      await fcAuditLogService.logEvent({
+        eventCategory: 'MESSAGE',
+        action: 'MESSAGE_DELETED_FOR_EVERYONE',
+        actorId: userId,
+        targetType: 'MESSAGE',
+        targetId: tombstone._id,
+        conversationId: tombstone.conversationId,
+        metadata: { originalType: tombstone.type },
+      });
+
+      results.push({ messageId, status: 'DELETED', deletedForEveryoneAt: now });
+    }
+
+    return {
+      updatedCount: results.filter((result) => result.status === 'DELETED').length,
+      results,
+    };
+  }
+
   async retryVoiceTranscription(messageId, userId) {
     const message = await Message.findById(messageId);
-    if (!message || message.type !== 'VOICE') throw new ApiError(404, 'Voice message not found');
+    if (!message || message.type !== 'VOICE' || message.deletedForEveryone || !message.voiceUrl) {
+      throw new ApiError(404, 'Voice message not found');
+    }
     await conversationService.getConversationById(message.conversationId, userId);
     if (!['FAILED', 'NOT_REQUESTED'].includes(message.transcription?.status || 'NOT_REQUESTED')) {
       throw new ApiError(409, 'Transcription is already queued or completed');
@@ -314,6 +453,9 @@ class MessageService {
     if (!message) {
       throw new ApiError(404, 'Message not found');
     }
+    if (message.deletedForEveryone) {
+      throw new ApiError(410, 'Message was deleted for everyone');
+    }
 
     const statusUpper = newStatus.toUpperCase();
 
@@ -411,6 +553,7 @@ class MessageService {
 
     const unreadMessages = await Message.find({
       conversationId,
+      deletedForEveryone: { $ne: true },
       recipientStatuses: {
         $elemMatch: {
           userId,

@@ -83,6 +83,24 @@ const messageSchema = new mongoose.Schema(
       uppercase: true,
     },
     recipientStatuses: [recipientStatusSchema],
+    deletedForEveryone: {
+      type: Boolean,
+      default: false,
+    },
+    deletedForEveryoneAt: {
+      type: Date,
+      default: null,
+    },
+    deletedForEveryoneBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    originalType: {
+      type: String,
+      enum: ['TEXT', 'VOICE', 'WALKIE_TALKIE'],
+      default: null,
+    },
     expiresAt: {
       type: Date,
       default: null,

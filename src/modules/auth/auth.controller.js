@@ -99,7 +99,7 @@ class AuthController {
   });
 
   /**
-   * @desc    Update user profile details (name, gender, accountType, country, currency, preferredLanguage, profileImage / file)
+   * @desc    Update user profile details (name, gender, accountType, country, currency, preferredLanguage, autoPlay, profileImage / file)
    * @route   PATCH /api/auth/profile
    * @access  Private
    */

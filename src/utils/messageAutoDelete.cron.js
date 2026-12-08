@@ -1,31 +1,10 @@
-const path = require('path');
-const fs = require('fs');
 const Message = require('../modules/frequentConnect/message/message.model');
 const Conversation = require('../modules/frequentConnect/conversation/conversation.model');
 const fcAuditLogService = require('../modules/frequentConnect/audit/fcAuditLog.service');
+const { deleteVoiceFileIfExists } = require('./voiceFile.util');
 
 const DEFAULT_AUTO_DELETE_MINUTES = 15;
 let cronInterval = null;
-
-/**
- * Delete physical voice file from disk if present
- */
-const deleteVoiceFileIfExists = (voiceUrl) => {
-  if (!voiceUrl) return;
-  try {
-    const urlPath = voiceUrl.split('?')[0];
-    const filename = path.basename(urlPath);
-    const voiceDir = path.resolve(process.cwd(), 'uploads/voice');
-    const filePath = path.join(voiceDir, filename);
-
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      console.log(`[Auto-Delete]: Removed voice file ${filename}`);
-    }
-  } catch (fileErr) {
-    console.warn('[Auto-Delete]: Error deleting physical voice file:', fileErr.message);
-  }
-};
 
 /**
  * Execute auto-delete cycle:

@@ -1,6 +1,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const request = require('supertest');
 const mongoose = require('mongoose');
@@ -10,6 +11,7 @@ const { JWT_SECRET, MONGODB_URI } = require('../src/config/env.config');
 const User = require('../src/modules/auth/user.model');
 const Conversation = require('../src/modules/frequentConnect/conversation/conversation.model');
 const Message = require('../src/modules/frequentConnect/message/message.model');
+const FCAuditLog = require('../src/modules/frequentConnect/audit/fcAuditLog.model');
 
 describe('Frequent Connect voice queue API', () => {
   let sender;
@@ -100,6 +102,9 @@ describe('Frequent Connect voice queue API', () => {
       await Message.deleteMany({ conversationId: conversation._id });
       await Conversation.deleteOne({ _id: conversation._id });
     }
+    if (sender) {
+      await FCAuditLog.deleteMany({ actorId: sender._id, action: 'MESSAGE_DELETED_FOR_EVERYONE' });
+    }
     const userIds = [sender, recipient, otherUser].filter(Boolean).map((user) => user._id);
     if (userIds.length) await User.deleteMany({ _id: { $in: userIds } });
     await require('../src/queues/core/base.queue').closeAllQueues();
@@ -148,5 +153,86 @@ describe('Frequent Connect voice queue API', () => {
       .set(auth(recipient))
       .send({ messageIds: ['not-an-object-id'] });
     assert.equal(invalid.status, 400);
+  });
+
+  it('deletes selected sender-owned messages for everyone and preserves tombstones', async () => {
+    const filename = `voice-queue-delete-${Date.now()}.m4a`;
+    const voiceDir = path.resolve(process.cwd(), 'uploads/voice');
+    fs.mkdirSync(voiceDir, { recursive: true });
+    const voicePath = path.join(voiceDir, filename);
+    fs.writeFileSync(voicePath, 'test audio bytes');
+
+    const [voiceMessage, textMessage, otherSenderMessage, expiredMessage] = await Message.create([
+      {
+        conversationId: conversation._id,
+        senderId: sender._id,
+        type: 'VOICE',
+        content: 'voice caption',
+        voiceUrl: `/uploads/voice/${filename}`,
+        voiceDuration: 4,
+        transcription: { status: 'COMPLETED', text: 'private transcript' },
+        recipientStatuses: [{ userId: recipient._id, status: 'SENT' }],
+      },
+      {
+        conversationId: conversation._id,
+        senderId: sender._id,
+        type: 'TEXT',
+        content: 'A text message',
+        recipientStatuses: [{ userId: recipient._id, status: 'SENT' }],
+      },
+      {
+        conversationId: conversation._id,
+        senderId: otherUser._id,
+        type: 'VOICE',
+        voiceUrl: '/uploads/voice/other-sender.m4a',
+        recipientStatuses: [{ userId: recipient._id, status: 'SENT' }],
+      },
+      {
+        conversationId: conversation._id,
+        senderId: sender._id,
+        type: 'TEXT',
+        content: 'Expired message',
+        expiresAt: new Date(Date.now() - 1000),
+        recipientStatuses: [{ userId: recipient._id, status: 'SEEN', seenAt: new Date() }],
+      },
+    ]);
+
+    try {
+      const response = await request(app)
+        .post('/api/fc/messages/delete-for-everyone')
+        .set(auth(sender))
+        .send({ messageIds: [voiceMessage._id.toString(), textMessage._id.toString(), otherSenderMessage._id.toString(), expiredMessage._id.toString()] });
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.data.updatedCount, 2);
+      assert.deepEqual(response.body.data.results.map((result) => result.status), [
+        'DELETED',
+        'DELETED',
+        'NOT_FOUND_OR_NOT_AUTHORIZED',
+        'AUTO_DELETE_ELAPSED',
+      ]);
+      assert.equal(fs.existsSync(voicePath), false);
+
+      const tombstone = await Message.findById(voiceMessage._id).lean();
+      assert.equal(tombstone.deletedForEveryone, true);
+      assert.equal(tombstone.content, 'This message was deleted.');
+      assert.equal(tombstone.voiceUrl, '');
+      assert.equal(tombstone.voiceDuration, 0);
+      assert.equal(tombstone.transcription.text, '');
+
+      const history = await request(app)
+        .get(`/api/fc/conversations/${conversation._id}/messages`)
+        .set(auth(recipient));
+      assert.equal(history.status, 200);
+      const visibleTombstone = history.body.data.messages.find((message) => message._id === voiceMessage._id.toString());
+      assert.equal(visibleTombstone.deletedForEveryone, true);
+      assert.equal(visibleTombstone.content, 'This message was deleted.');
+
+      const queue = await request(app).get('/api/fc/messages/voice-queue').set(auth(recipient));
+      assert.equal(queue.status, 200);
+      assert.equal(queue.body.data.messages.some((message) => message._id === voiceMessage._id.toString()), false);
+    } finally {
+      if (fs.existsSync(voicePath)) fs.unlinkSync(voicePath);
+    }
   });
 });

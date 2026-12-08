@@ -50,6 +50,7 @@ class SearchService {
     // 2. Query active/non-deleted messages matching regex or text
     const messageFilter = {
       conversationId: { $in: targetConvIds },
+      deletedForEveryone: { $ne: true },
       content: { $regex: searchTerm, $options: 'i' },
       // Include messages where user is sender or recipient
       $or: [

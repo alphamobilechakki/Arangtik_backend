@@ -5701,6 +5701,7 @@ This catalog is checked against the Express routers. `{id}` means cluster or con
 | POST | `/api/fc/conversations/:id/voice` | Multipart: required `audio`, optional `duration`, `caption` | Created voice message, with transcription status fields. |
 | GET | `/api/fc/messages/voice-queue` | None | Caller’s incoming unseen and unplayed voice notes, oldest first, with voice URL and sender `username`/display name. |
 | POST | `/api/fc/messages/voice-queue/seen` | `{ messageIds: string[] }` (max 500) | Marks those caller-owned voice notes seen after playback; returns `{ updatedCount, messageIds }`. |
+| POST | `/api/fc/messages/delete-for-everyone` | `{ messageIds: string[] }` (1–100 IDs) | Sender deletes selected messages for all participants before auto-delete. Per-message result statuses: `DELETED`, `ALREADY_DELETED`, `AUTO_DELETE_ELAPSED`, `NOT_FOUND_OR_NOT_AUTHORIZED`, or `NOT_DELETED`. History keeps a “This message was deleted.” tombstone. |
 | PATCH | `/api/fc/messages/:id/status` | `{ status: DELIVERED\|SEEN\|PLAYED }` | Updated recipient/message status. |
 | POST | `/api/fc/messages/:id/transcription/retry` | Path `id`; failed voice message | `{ messageId, status: PENDING }`; caller must belong to conversation. |
 
@@ -6261,6 +6262,7 @@ Frequent Connect supports two levels of auto-delete control:
   - `conversation-updated`: Emitted to `conversation:<id>` with `{ conversationId, autoDelete, autoDeleteMinutes }`.
   - `mark-conversation-seen` (Client → Server): `{ conversationId }` bulk-marks unread messages as `SEEN` and triggers `message-status-update` (including `expiresAt`).
   - `message-deleted`: Emitted to `conversation:<id>` with `{ messageId, conversationId, reason: "AUTO_DELETE_TIMER" }`.
+  - `message-deleted-for-everyone`: Emitted to `conversation:<id>` with `{ messageId, conversationId, senderId, type, deletedForEveryone, deletedForEveryoneAt, content }` after a sender deletes a message for everyone.
   - `conversation-deleted`: Emitted to `conversation:<id>` and `user:<participantId>` when a `DIRECT` auto-delete conversation reaches `0` remaining messages, with `{ conversationId, reason: "AUTO_DELETE_EXPIRED", durationMinutes }`.
 
 ---
@@ -6542,6 +6544,7 @@ const socket = io('https://api.arangtik.com/fc', {
 | `leave-conversation` | Client $\rightarrow$ Server | `{ conversationId: string }` — Leaves conversation room. |
 | `send-message` | Client $\rightarrow$ Server | `{ conversationId, content, type }` — Real-time message dispatch (rate-limited at 40/min). |
 | `new-message` | Server $\rightarrow$ Room | Message document broadcast to room; triggers push notification for offline members. |
+| `message-deleted-for-everyone` | Server $\rightarrow$ Room | `{ messageId, conversationId, senderId, type, deletedForEveryone: true, deletedForEveryoneAt, content: "This message was deleted." }` replaces the message for all participants. |
 | `user-typing` | Client $\rightarrow$ Server $\rightarrow$ Room | `{ conversationId, isTyping: boolean }` — Displays live typing animation. |
 | `message-status` | Bi-directional | `{ messageId, conversationId, status }` — Real-time delivery and read receipt broadcast. |
 | `check-presence` | Client $\rightarrow$ Server | `{ userIds: string[] }` — Queries active online socket status of contacts. |

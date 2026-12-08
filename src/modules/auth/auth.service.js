@@ -330,6 +330,7 @@ class AuthService {
           role: user.role,
           status: user.status,
           wallet: user.wallet || 0,
+          autoPlay: user.autoPlay !== false,
         },
         isNewUser,
         ...(registeredDevice ? { fcmToken: registeredDevice.token, deviceRegistered: true } : {}),
@@ -348,7 +349,7 @@ class AuthService {
     }
 
   /**
-   * Update user profile information (name, gender, accountType, country, currency, preferredLanguage, profileImage / file)
+   * Update user profile information (name, gender, accountType, country, currency, preferredLanguage, autoPlay, profileImage / file)
    * If a profile image file is uploaded, automatically validates 1 clear face and generates 128-d reference face biometric embedding
    */
   async updateProfile(userId, updateData = {}, file = null) {
@@ -390,6 +391,23 @@ class AuthService {
         const trimmedLang = updateData.preferredLanguage === null ? '' : String(updateData.preferredLanguage).trim();
         if (trimmedLang) {
           user.preferredLanguage = trimmedLang;
+        }
+      }
+
+      if (updateData.autoPlay !== undefined) {
+        if (typeof updateData.autoPlay === 'boolean') {
+          user.autoPlay = updateData.autoPlay;
+        } else if (typeof updateData.autoPlay === 'string') {
+          const clean = updateData.autoPlay.trim().toLowerCase();
+          if (clean === 'true' || clean === '1') {
+            user.autoPlay = true;
+          } else if (clean === 'false' || clean === '0') {
+            user.autoPlay = false;
+          } else {
+            throw new ApiError(400, 'autoPlay must be a boolean');
+          }
+        } else {
+          throw new ApiError(400, 'autoPlay must be a boolean');
         }
       }
 

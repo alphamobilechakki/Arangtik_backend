@@ -1,7 +1,11 @@
 const messageService = require('./message.service');
 const asyncHandler = require('../../../utils/asyncHandler');
 const ApiResponse = require('../../../utils/apiResponse');
-const { validateSendMessage, validateUpdateStatus } = require('./message.validation');
+const {
+  validateSendMessage,
+  validateUpdateStatus,
+  validateDeleteMessagesForEveryone,
+} = require('./message.validation');
 
 /**
  * POST /api/fc/conversations/:id/messages – Send message in a conversation
@@ -69,6 +73,13 @@ const markVoiceQueueSeen = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Voice notes marked as seen');
 });
 
+/** POST /api/fc/messages/delete-for-everyone – Delete selected sent messages for all participants. */
+const deleteMessagesForEveryone = asyncHandler(async (req, res) => {
+  validateDeleteMessagesForEveryone(req.body);
+  const result = await messageService.deleteMessagesForEveryone(req.user.id, req.body.messageIds);
+  return ApiResponse.success(res, result, 'Bulk delete for everyone processed');
+});
+
 const retryTranscription = asyncHandler(async (req, res) => {
   const result = await messageService.retryVoiceTranscription(req.params.id, req.user.id);
   return ApiResponse.success(res, result, 'Voice transcription queued');
@@ -108,5 +119,6 @@ module.exports = {
   updateStatus,
   getVoiceQueue,
   markVoiceQueueSeen,
+  deleteMessagesForEveryone,
   retryTranscription,
 };

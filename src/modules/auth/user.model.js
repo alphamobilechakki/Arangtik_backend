@@ -89,6 +89,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    autoPlay: {
+      type: Boolean,
+      default: true
+    },
     wallet: {
       type: Number,
       default: 0,

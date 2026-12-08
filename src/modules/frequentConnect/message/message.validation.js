@@ -1,4 +1,17 @@
 const ApiError = require('../../../utils/apiError');
+const mongoose = require('mongoose');
+
+const validateDeleteMessagesForEveryone = (body = {}) => {
+  const { messageIds } = body;
+  if (
+    !Array.isArray(messageIds) ||
+    messageIds.length === 0 ||
+    messageIds.length > 100 ||
+    messageIds.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))
+  ) {
+    throw new ApiError(400, 'messageIds must contain between 1 and 100 valid message IDs');
+  }
+};
 
 /**
  * Validate direct conversation creation payload
@@ -88,6 +101,7 @@ module.exports = {
   validateCreateConversation,
   validateSendMessage,
   validateUpdateStatus,
+  validateDeleteMessagesForEveryone,
   validateAutoDeleteSettings,
   sanitizeMessageContent,
 };

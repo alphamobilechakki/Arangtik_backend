@@ -9,6 +9,7 @@ router.use(protect);
 // Status updates (DELIVERED, SEEN, PLAYED)
 router.get('/voice-queue', messageController.getVoiceQueue);
 router.post('/voice-queue/seen', messageController.markVoiceQueueSeen);
+router.post('/delete-for-everyone', messageController.deleteMessagesForEveryone);
 router.patch('/:id/status', messageController.updateStatus);
 router.post('/:id/transcription/retry', messageController.retryTranscription);
 
