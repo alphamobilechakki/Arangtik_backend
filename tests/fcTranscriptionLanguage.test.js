@@ -15,6 +15,7 @@ const app = require('../src/app');
 const connectDB = require('../src/config/db.config');
 const { JWT_SECRET } = require('../src/config/env.config');
 const User = require('../src/modules/auth/user.model');
+const NotificationPreference = require('../src/modules/notification/notificationPreference.model');
 const Conversation = require('../src/modules/frequentConnect/conversation/conversation.model');
 const Message = require('../src/modules/frequentConnect/message/message.model');
 const transcriptionService = require('../src/modules/frequentConnect/message/transcription.service');
@@ -75,6 +76,7 @@ test('FC Voice Transcription Language — User.preferredLanguage integration', a
     }
     await Message.deleteMany({ conversationId: conversation._id });
     await Conversation.deleteOne({ _id: conversation._id });
+    await NotificationPreference.deleteMany({ userId: { $in: [userHi._id, userDefault._id] } });
     await User.deleteMany({ _id: { $in: [userHi._id, userDefault._id] } });
     await closeQueuesAndWorkers();
     await mongoose.disconnect();
@@ -157,11 +159,13 @@ test('FC Voice Transcription Language — User.preferredLanguage integration', a
       assert.equal(result.text, 'नमस्ते दुनिया');
       assert.equal(result.language, 'hi');
       assert.equal(capturedForm.get('language'), 'hi');
+      assert.ok(capturedForm.get('prompt').includes('देवनागरी'));
 
-      // Also verify locale tag normalization (e.g. 'en-IN' -> OpenAI hint 'en', preserved 'en-IN')
+      // Also verify locale tag normalization (e.g. 'en-IN' -> OpenAI hint 'en', preserved 'en-IN', no Hindi prompt)
       await User.findByIdAndUpdate(userHi._id, { preferredLanguage: 'en-IN' });
       const resultLocale = await transcriptionService.transcribeMessage(hiVoiceMsgId);
       assert.equal(capturedForm.get('language'), 'en');
+      assert.equal(capturedForm.get('prompt'), null);
       assert.equal(resultLocale.language, 'en-IN');
 
       // Restore 'hi' for next step
@@ -272,6 +276,36 @@ test('FC Voice Transcription Language — User.preferredLanguage integration', a
       assert.equal(failedMsg.transcription.language, 'hi');
     } finally {
       global.fetch = originalFetch;
+    }
+  });
+
+  await step('8. NotificationPreference.preferredLanguage ("hi") is used when User.preferredLanguage is default ("en")', async () => {
+    await User.findByIdAndUpdate(userHi._id, { preferredLanguage: 'en' });
+    await NotificationPreference.findOneAndUpdate(
+      { userId: userHi._id },
+      { $set: { preferredLanguage: 'hi' } },
+      { upsert: true, new: true }
+    );
+
+    const originalFetch = global.fetch;
+    let capturedForm = null;
+    global.fetch = async (_url, options) => {
+      capturedForm = options.body;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ text: 'नमस्ते' }),
+      };
+    };
+
+    try {
+      const result = await transcriptionService.transcribeMessage(hiVoiceMsgId);
+      assert.equal(capturedForm.get('language'), 'hi');
+      assert.ok(capturedForm.get('prompt').includes('देवनागरी'));
+      assert.equal(result.language, 'hi');
+    } finally {
+      global.fetch = originalFetch;
+      await User.findByIdAndUpdate(userHi._id, { preferredLanguage: 'hi' });
     }
   });
 });

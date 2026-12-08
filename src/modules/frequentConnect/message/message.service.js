@@ -4,14 +4,8 @@ const Conversation = require('../conversation/conversation.model');
 const conversationService = require('../conversation/conversation.service');
 const contactService = require('../contact/contact.service');
 const { sanitizeMessageContent } = require('./message.validation');
+const { resolveUserPreferredLanguage } = require('./transcription.service');
 const ApiError = require('../../../utils/apiError');
-
-const resolveSenderPreferredLanguage = async (senderId, fallback = 'en') => {
-  if (!senderId) return fallback;
-  const sender = await User.findById(senderId).select('preferredLanguage').lean();
-  const preferred = sender?.preferredLanguage?.trim();
-  return preferred || fallback;
-};
 
 class MessageService {
   async retryVoiceTranscription(messageId, userId) {
@@ -21,7 +15,7 @@ class MessageService {
     if (!['FAILED', 'NOT_REQUESTED'].includes(message.transcription?.status || 'NOT_REQUESTED')) {
       throw new ApiError(409, 'Transcription is already queued or completed');
     }
-    const preferredLanguage = await resolveSenderPreferredLanguage(
+    const preferredLanguage = await resolveUserPreferredLanguage(
       message.senderId,
       message.transcription?.language || 'en'
     );
@@ -86,7 +80,7 @@ class MessageService {
     const messageType = (type || 'TEXT').toUpperCase();
     const isVoiceWithUrl = messageType === 'VOICE' && Boolean(voiceUrl);
     const preferredLanguage = isVoiceWithUrl
-      ? await resolveSenderPreferredLanguage(senderId, 'en')
+      ? await resolveUserPreferredLanguage(senderId, 'en')
       : 'en';
 
     const message = await Message.create({

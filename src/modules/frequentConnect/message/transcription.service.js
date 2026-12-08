@@ -2,6 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const Message = require('./message.model');
 const User = require('../../auth/user.model');
+const NotificationPreference = require('../../notification/notificationPreference.model');
 const { VOICE_UPLOAD_DIR } = require('../../../middlewares/voiceUpload.middleware');
 const { OPENAI_API_KEY } = require('../../../config/env.config');
 const ApiError = require('../../../utils/apiError');
@@ -24,6 +25,15 @@ const LANGUAGE_NAME_TO_ISO = {
   arabic: 'ar',
 };
 
+// Script-anchoring prompts prevent models like gpt-4o-mini-transcribe from drifting
+// between mutually intelligible spoken languages (e.g. Hindi -> Urdu/Punjabi scripts).
+const LANGUAGE_TRANSCRIPTION_PROMPTS = {
+  hi: 'यह हिंदी भाषा की बातचीत है। कृपया केवल देवनागरी लिपि में लिखें।',
+};
+
+const getTranscriptionPrompt = (isoLanguage) =>
+  (isoLanguage && LANGUAGE_TRANSCRIPTION_PROMPTS[isoLanguage]) || null;
+
 /**
  * Convert stored language value (e.g. 'en', 'en-IN', 'English') to a 2-letter ISO-639-1 hint
  * for OpenAI audio transcriptions, or null if not a valid ISO-639-1 code.
@@ -38,6 +48,26 @@ const toIsoLanguageCode = (rawLanguage) => {
   return /^[a-z]{2}$/.test(primaryTag) ? primaryTag : null;
 };
 
+const resolveUserPreferredLanguage = async (userId, fallback = 'en') => {
+  if (!userId) return fallback;
+  const sender = await User.findById(userId).select('preferredLanguage').lean();
+  const userLang = sender?.preferredLanguage?.trim();
+  if (userLang && userLang.toLowerCase() !== 'en') {
+    return userLang;
+  }
+
+  // Fallback to NotificationPreference if User.preferredLanguage is still the default 'en'
+  const notifPref = await NotificationPreference.findOne({ userId })
+    .select('preferredLanguage')
+    .lean();
+  const notifLang = notifPref?.preferredLanguage?.trim();
+  if (notifLang && notifLang.toLowerCase() !== 'en') {
+    return notifLang;
+  }
+
+  return userLang || fallback;
+};
+
 class VoiceTranscriptionService {
   async transcribeMessage(messageId) {
     if (!OPENAI_API_KEY) throw new Error('Voice transcription provider is not configured');
@@ -48,14 +78,10 @@ class VoiceTranscriptionService {
       throw new ApiError(404, 'Voice message not found');
     }
 
-    const sender = message.senderId
-      ? await User.findById(message.senderId).select('preferredLanguage').lean()
-      : null;
-    const resolvedLanguage =
-      (sender?.preferredLanguage && sender.preferredLanguage.trim()) ||
-      (message.transcription?.language && message.transcription.language.trim()) ||
-      'en';
+    const messageLang = message.transcription?.language?.trim() || 'en';
+    const resolvedLanguage = await resolveUserPreferredLanguage(message.senderId, messageLang);
     const isoLanguage = toIsoLanguageCode(resolvedLanguage);
+    const prompt = getTranscriptionPrompt(isoLanguage);
 
     const fileName = path.basename(new URL(message.voiceUrl).pathname);
     if (!fileName) throw new Error('Voice recording file is unavailable');
@@ -67,6 +93,9 @@ class VoiceTranscriptionService {
     form.append('response_format', 'json');
     if (isoLanguage) {
       form.append('language', isoLanguage);
+    }
+    if (prompt) {
+      form.append('prompt', prompt);
     }
 
     const response = await fetch('https://api.openai.com/v1/audio/transcriptions', {
@@ -91,3 +120,5 @@ class VoiceTranscriptionService {
 
 module.exports = new VoiceTranscriptionService();
 module.exports.toIsoLanguageCode = toIsoLanguageCode;
+module.exports.getTranscriptionPrompt = getTranscriptionPrompt;
+module.exports.resolveUserPreferredLanguage = resolveUserPreferredLanguage;
