@@ -195,13 +195,95 @@ const mapPythonJewelryCategoryToDbCode = (pyCategory) => {
 };
 
 /**
- * Calls Python Jewelry Studio API (POST /api/generate-jewelry).
- * Generates a native 2048x2048 studio PNG on a soft white background.
- * Strictly rejects clothing/non-jewelry uploads with HTTP 422.
+ * Materializes a single garment/jewelry item from the Python Jewelry Studio API
+ * response (either base64 data URI or remote output_png_url) into a local WebP file.
  */
-const callPythonJewelryService = async (imagePath, options = {}) => {
-  if (!fs.existsSync(imagePath)) {
-    throw new ApiError(400, `Image file not found: ${imagePath}`);
+const materializeJewelryOutput = async (item, index, cropsDir, rawBase) => {
+  const aiTitle = item?.title || null;
+  const rawCategory = item?.category || null;
+  const dbCategoryCode = mapPythonJewelryCategoryToDbCode(rawCategory);
+  const base64Data = item?.output_png_base64 || item?.image || item?.imageBase64 || null;
+
+  const metadata = {
+    garmentId: item?.garment_id || null,
+    category: rawCategory,
+    dbCategoryCode,
+    title: aiTitle,
+    standType: item?.stand_type || null,
+    gpuJobId: item?.gpu_job_id || null,
+    detectedItemCount: item?.detected_item_count ?? null,
+    sourceUploadIndex: item?.source_upload_index ?? 0,
+    resolution: item?.resolution || null,
+    viewsAnalyzed: item?.views_analyzed ?? null,
+    sourceAngle: item?.source_angle || null,
+    angleGallery: Array.isArray(item?.angle_gallery) ? item.angle_gallery : null,
+    suggestedAngles: Array.isArray(item?.suggested_angles) ? item.suggested_angles : null,
+  };
+
+  if (base64Data && typeof base64Data === 'string' && (base64Data.startsWith('data:') || base64Data.length > 200)) {
+    const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
+    const buf = Buffer.from(cleanBase64, 'base64');
+    const outName = `jewellery_${Date.now()}_${index}.webp`;
+    const outPath = path.join(cropsDir, outName);
+    await sharp(buf).webp({ quality: 92 }).toFile(outPath);
+
+    return {
+      localPath: outPath,
+      url: formatUploadUrl(`/uploads/crops/${outName}`),
+      filename: outName,
+      ...metadata,
+    };
+  }
+
+  const rawUrl = item?.output_png_url || item?.url || item?.imageUrl || item?.output_url;
+  if (rawUrl) {
+    let fullUrl = rawUrl.startsWith('http') ? rawUrl : `${rawBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
+    if (!rawBase.includes('127.0.0.1') && !rawBase.includes('localhost')) {
+      fullUrl = fullUrl.replace(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i, rawBase);
+    }
+    let savedLocalPath = null;
+    let savedFilename = path.basename(fullUrl);
+
+    try {
+      const dlRes = await fetch(fullUrl);
+      if (dlRes.ok) {
+        const dlBuf = Buffer.from(await dlRes.arrayBuffer());
+        const outName = `jewellery_${Date.now()}_${index}.webp`;
+        const outPath = path.join(cropsDir, outName);
+        await sharp(dlBuf).webp({ quality: 92 }).toFile(outPath);
+        savedLocalPath = outPath;
+        savedFilename = outName;
+      }
+    } catch (dlErr) {
+      console.warn(`[PythonJewelryAI] Could not download remote studio image from ${fullUrl}:`, dlErr.message);
+    }
+
+    return {
+      localPath: savedLocalPath,
+      url: savedLocalPath ? formatUploadUrl(`/uploads/crops/${savedFilename}`) : fullUrl,
+      filename: savedFilename,
+      ...metadata,
+    };
+  }
+
+  return null;
+};
+
+/**
+ * Calls Python Jewelry Studio API (POST /api/generate-jewelry).
+ * Supports single photo (`file`) or multiple photos (`files`, e.g. `same_product_views`).
+ * Generates 2048x2048 studio PNGs on a white background per visible jewelry product.
+ * Strictly rejects clothing/non-jewelry uploads with HTTP 400/413/415/422.
+ */
+const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
+  const imagePaths = Array.isArray(imagePathOrPaths) ? imagePathOrPaths : [imagePathOrPaths];
+  if (!imagePaths.length) {
+    throw new ApiError(400, 'At least one jewelry image path is required');
+  }
+  for (const p of imagePaths) {
+    if (!fs.existsSync(p)) {
+      throw new ApiError(400, `Image file not found: ${p}`);
+    }
   }
 
   const rawBase = (PYTHON_SERVICE_URL || 'https://bg.arangtik.com')
@@ -209,29 +291,46 @@ const callPythonJewelryService = async (imagePath, options = {}) => {
     .replace(/\/api\/(background-removal|generate-cloth|generate-jewelry)$/i, '');
   const jewelryEndpoint = (PYTHON_JEWELRY_API_URL || `${rawBase}/api/generate-jewelry`).replace(/\/+$/, '');
 
-  const fileName = path.basename(imagePath);
-  const ext = path.extname(imagePath).toLowerCase();
-  const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-  const fileBuffer = fs.readFileSync(imagePath);
+  const primaryPath = imagePaths[0];
+  const primaryFileName = path.basename(primaryPath);
 
+  const uploadMode = options.uploadMode || options.upload_mode || 'source_angles';
+  const generationMode = options.generationMode || options.generation_mode || 'seedream';
   const jewelryType = options.jewelryType || options.jewelry_type || 'auto';
-  console.log(`[PythonJewelryAI] Calling Jewelry API (${jewelryEndpoint}, file: ${fileName}, jewelry_type: ${jewelryType})`);
+  const responseFormat = options.responseFormat || options.response_format || 'json';
+  const includeBase64 = options.includeBase64 !== undefined
+    ? String(Boolean(options.includeBase64))
+    : (options.include_base64 !== undefined ? String(options.include_base64) : 'false');
+
+  console.log(
+    `[PythonJewelryAI] Calling Jewelry API (${jewelryEndpoint}, photos: ${imagePaths.length}, upload_mode: ${uploadMode}, generation_mode: ${generationMode}, jewelry_type: ${jewelryType})`
+  );
 
   let response = null;
   let lastError = null;
 
   try {
     const formData = new FormData();
-    const fileBlob = new Blob([fileBuffer], { type: mimeType });
-    formData.append('file', fileBlob, fileName);
-    formData.append('jewelry_type', jewelryType);
-    formData.append('include_base64', 'false');
-    formData.append('response_format', 'json');
+    const photoField = imagePaths.length === 1 ? 'file' : 'files';
+    for (const p of imagePaths) {
+      const fName = path.basename(p);
+      const ext = path.extname(p).toLowerCase();
+      const mimeType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      const fileBuffer = fs.readFileSync(p);
+      formData.append(photoField, new Blob([fileBuffer], { type: mimeType }), fName);
+    }
+
+    formData.append('upload_mode', String(uploadMode));
+    formData.append('generation_mode', String(generationMode));
+    formData.append('jewelry_type', String(jewelryType));
+    formData.append('response_format', String(responseFormat));
+    formData.append('include_base64', includeBase64);
+
     if (options.customPrompt || options.custom_prompt) {
       formData.append('custom_prompt', String(options.customPrompt || options.custom_prompt));
     }
     const itemCount = options.itemCountOverride ?? options.item_count_override;
-    if (itemCount !== undefined && itemCount !== null && itemCount !== '') {
+    if (itemCount !== undefined && itemCount !== null && itemCount !== '' && uploadMode !== 'same_product_views') {
       formData.append('item_count_override', String(itemCount));
     }
 
@@ -269,7 +368,7 @@ const callPythonJewelryService = async (imagePath, options = {}) => {
       console.warn(`[PythonJewelryAI] Endpoint ${jewelryEndpoint} returned HTTP ${res.status}: ${errText.slice(0, 200)}`);
     }
   } catch (err) {
-    if (err.isValidationError || err.statusCode === 422) {
+    if (err.isValidationError || [400, 413, 415, 422].includes(err.statusCode)) {
       throw err;
     }
     lastError = err;
@@ -279,10 +378,11 @@ const callPythonJewelryService = async (imagePath, options = {}) => {
   if (!response) {
     console.warn(`[PythonJewelryAI] Python service unreachable at ${jewelryEndpoint} (${lastError?.message || 'Check connection'}). Fallback to original image.`);
     return {
-      localPath: imagePath,
-      url: formatUploadUrl(`/uploads/${fileName}`),
-      filename: fileName,
+      localPath: primaryPath,
+      url: formatUploadUrl(`/uploads/${primaryFileName}`),
+      filename: primaryFileName,
       isFallback: true,
+      items: [],
     };
   }
 
@@ -299,74 +399,36 @@ const callPythonJewelryService = async (imagePath, options = {}) => {
     const outPath = path.join(cropsDir, outName);
     await sharp(Buffer.from(arrayBuffer)).webp({ quality: 92 }).toFile(outPath);
 
-    return {
+    const single = {
       localPath: outPath,
       url: formatUploadUrl(`/uploads/crops/${outName}`),
       filename: outName,
+    };
+    return {
+      ...single,
+      status: 'success',
+      items: [single],
     };
   }
 
   try {
     const jsonResult = await response.json();
-    const items = jsonResult.garments || jsonResult.items || jsonResult.images || jsonResult.results || [];
-    const primary = Array.isArray(items) && items.length > 0 ? items[0] : jsonResult;
+    const rawItems = jsonResult.garments || jsonResult.items || jsonResult.images || jsonResult.results || [];
+    const itemList = Array.isArray(rawItems) && rawItems.length > 0 ? rawItems : [jsonResult];
 
-    const aiTitle = primary?.title || null;
-    const rawCategory = primary?.category || null;
-    const dbCategoryCode = mapPythonJewelryCategoryToDbCode(rawCategory);
-    const base64Data = primary?.output_png_base64 || primary?.image || primary?.imageBase64 || null;
+    const materialized = (
+      await Promise.all(itemList.map((item, idx) => materializeJewelryOutput(item, idx, cropsDir, rawBase)))
+    ).filter(Boolean);
 
-    if (base64Data && typeof base64Data === 'string' && (base64Data.startsWith('data:') || base64Data.length > 200)) {
-      const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
-      const buf = Buffer.from(cleanBase64, 'base64');
-      const outName = `jewellery_${Date.now()}_0.webp`;
-      const outPath = path.join(cropsDir, outName);
-      await sharp(buf).webp({ quality: 92 }).toFile(outPath);
-
+    if (materialized.length > 0) {
       return {
-        localPath: outPath,
-        url: formatUploadUrl(`/uploads/crops/${outName}`),
-        filename: outName,
-        category: rawCategory,
-        dbCategoryCode,
-        title: aiTitle,
-        standType: primary?.stand_type || null,
-        detectedItemCount: primary?.detected_item_count ?? null,
-      };
-    }
-
-    const rawUrl = primary?.output_png_url || primary?.url || primary?.imageUrl || primary?.output_url;
-    if (rawUrl) {
-      let fullUrl = rawUrl.startsWith('http') ? rawUrl : `${rawBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
-      if (!rawBase.includes('127.0.0.1') && !rawBase.includes('localhost')) {
-        fullUrl = fullUrl.replace(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i, rawBase);
-      }
-      let savedLocalPath = null;
-      let savedFilename = path.basename(fullUrl);
-
-      try {
-        const dlRes = await fetch(fullUrl);
-        if (dlRes.ok) {
-          const dlBuf = Buffer.from(await dlRes.arrayBuffer());
-          const outName = `jewellery_${Date.now()}_0.webp`;
-          const outPath = path.join(cropsDir, outName);
-          await sharp(dlBuf).webp({ quality: 92 }).toFile(outPath);
-          savedLocalPath = outPath;
-          savedFilename = outName;
-        }
-      } catch (dlErr) {
-        console.warn(`[PythonJewelryAI] Could not download remote studio image from ${fullUrl}:`, dlErr.message);
-      }
-
-      return {
-        localPath: savedLocalPath,
-        url: savedLocalPath ? formatUploadUrl(`/uploads/crops/${savedFilename}`) : fullUrl,
-        filename: savedFilename,
-        category: rawCategory,
-        dbCategoryCode,
-        title: aiTitle,
-        standType: primary?.stand_type || null,
-        detectedItemCount: primary?.detected_item_count ?? null,
+        ...materialized[0],
+        items: materialized,
+        status: jsonResult.status || 'success',
+        jobId: jsonResult.job_id || null,
+        totalGarments: jsonResult.total_garments ?? materialized.length,
+        diagnostics: jsonResult.diagnostics || null,
+        cutoutFailures: jsonResult.diagnostics?.cutout_failures || [],
       };
     }
   } catch (parseErr) {
@@ -374,10 +436,11 @@ const callPythonJewelryService = async (imagePath, options = {}) => {
   }
 
   return {
-    localPath: imagePath,
-    url: formatUploadUrl(`/uploads/${fileName}`),
-    filename: fileName,
+    localPath: primaryPath,
+    url: formatUploadUrl(`/uploads/${primaryFileName}`),
+    filename: primaryFileName,
     isFallback: true,
+    items: [],
   };
 };
 
@@ -395,47 +458,67 @@ const runBackgroundJewelleryPipeline = async (itemId, userId, file, options = {}
   console.log(`[JewelleryPipeline] Starting background pipeline for item: ${itemId}`);
 
   try {
-    // Step 1 — Python Jewelry Studio API
+    // Step 1 — Python Jewelry Studio API (may return 1 or more products per photo)
     const primaryImage = await callPythonJewelryService(file.path, options);
+    const studioOutputs = Array.isArray(primaryImage.items) && primaryImage.items.length > 0
+      ? primaryImage.items
+      : [primaryImage];
 
-    // Step 2 — Gemini analyses the clean studio image
-    const ai = await analyzeJewelleryWithGemini(primaryImage.localPath || file.path);
+    const existingItem = await Jewellery.findById(itemId).lean();
 
-    // Step 3 — Resolve DB category (prefer Gemini categoryCode unless OTHER, else Python category)
-    const resolvedCategoryCode = (ai.categoryCode && ai.categoryCode !== 'OTHER')
-      ? ai.categoryCode
-      : (primaryImage.dbCategoryCode || ai.categoryCode || 'OTHER');
+    const buildResolvedFields = async (studioImg) => {
+      const ai = await analyzeJewelleryWithGemini(studioImg.localPath || file.path);
+      const resolvedCategoryCode = (ai.categoryCode && ai.categoryCode !== 'OTHER')
+        ? ai.categoryCode
+        : (studioImg.dbCategoryCode || ai.categoryCode || 'OTHER');
+      const categoryDoc = resolvedCategoryCode
+        ? await JewelleryCategory.findOne({ code: resolvedCategoryCode.toUpperCase() })
+        : null;
+      const resolvedName = (ai.name && ai.name !== 'Jewellery Item')
+        ? ai.name
+        : (studioImg.title || ai.name || 'Jewellery Item');
 
-    const categoryDoc = resolvedCategoryCode
-      ? await JewelleryCategory.findOne({ code: resolvedCategoryCode.toUpperCase() })
-      : null;
+      return {
+        name: resolvedName,
+        type: ai.type || 'GOLD',
+        jewelleryCategory: categoryDoc?._id ?? null,
+        gemstone: ai.gemstone || '',
+        color: ai.color || '',
+        generatedImage: {
+          url: studioImg.url,
+          filename: studioImg.filename || file.filename,
+          generatedAt: studioImg.isFallback ? null : new Date(),
+        },
+        aiAnalysis: {
+          model: ai._model || 'gemini-flash-latest',
+          confidence: ai.confidence ?? 0,
+          analyzedAt: new Date(),
+        },
+        processingStatus: 'COMPLETED',
+        lastModifiedBy: userId,
+        _resolvedCategoryCode: resolvedCategoryCode,
+      };
+    };
 
-    const resolvedName = (ai.name && ai.name !== 'Jewellery Item')
-      ? ai.name
-      : (primaryImage.title || ai.name || 'Jewellery Item');
+    // Update the primary DB record with the first detected product
+    const primaryFields = await buildResolvedFields(studioOutputs[0]);
+    const { _resolvedCategoryCode, ...primaryUpdate } = primaryFields;
+    await Jewellery.findByIdAndUpdate(itemId, primaryUpdate);
+    console.log(`✅ [JewelleryPipeline] Completed item ${itemId}: "${primaryUpdate.name}" (${_resolvedCategoryCode})`);
 
-    // Step 4 — Write final data to DB
-    await Jewellery.findByIdAndUpdate(itemId, {
-      name:              resolvedName,
-      type:              ai.type         || 'GOLD',
-      jewelleryCategory: categoryDoc?._id ?? null,
-      gemstone:          ai.gemstone     || '',
-      color:             ai.color        || '',
-      generatedImage: {
-        url:         primaryImage.url,
-        filename:    primaryImage.filename || file.filename,
-        generatedAt: primaryImage.isFallback ? null : new Date(),
-      },
-      aiAnalysis: {
-        model:       ai._model || 'gemini-flash-latest',
-        confidence:  ai.confidence ?? 0,
-        analyzedAt:  new Date(),
-      },
-      processingStatus: 'COMPLETED',
-      lastModifiedBy:   userId,
-    });
-
-    console.log(`✅ [JewelleryPipeline] Completed item ${itemId}: "${resolvedName}" (${resolvedCategoryCode})`);
+    // Create additional Jewellery records when a single photo contains multiple products (e.g. necklace + earrings)
+    for (let i = 1; i < studioOutputs.length; i++) {
+      const extraFields = await buildResolvedFields(studioOutputs[i]);
+      const { _resolvedCategoryCode: extraCatCode, ...extraDoc } = extraFields;
+      const createdExtra = await Jewellery.create({
+        userId,
+        jewelleryBoxId: existingItem?.jewelleryBoxId,
+        status: existingItem?.status || 'IN_LOCKER',
+        sourceImage: existingItem?.sourceImage || { url: formatUploadUrl(`/uploads/${file.filename}`), filename: file.filename },
+        ...extraDoc,
+      });
+      console.log(`✅ [JewelleryPipeline] Created additional item ${createdExtra._id}: "${extraDoc.name}" (${extraCatCode})`);
+    }
   } catch (err) {
     console.error(`❌ [JewelleryPipeline] Failed item ${itemId}:`, err.message);
     await Jewellery.findByIdAndUpdate(itemId, {
