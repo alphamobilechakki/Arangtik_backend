@@ -352,8 +352,42 @@ class MessageService {
         if (!isUserOnline(participantId)) {
           const senderName = populated.senderId?.name || 'Frequent Connect';
           const clusterName = conversation.clusterId?.name;
+          const clusterIdStr = conversation.clusterId?._id
+            ? conversation.clusterId._id.toString()
+            : conversation.clusterId
+              ? conversation.clusterId.toString()
+              : '';
           const title = clusterName ? `${senderName} in ${clusterName}` : senderName;
-          const body = message.type === 'TEXT' ? message.content : `Sent a ${message.type.toLowerCase()} message`;
+          const body = message.type === 'VOICE'
+            ? 'Sent a voice note'
+            : message.type === 'TEXT'
+              ? message.content
+              : `Sent a ${message.type.toLowerCase()} message`;
+
+          const pushData = {
+            type: message.type,
+            messageId: message._id.toString(),
+            conversationId: conversationId.toString(),
+            ...(clusterIdStr ? { clusterId: clusterIdStr } : {}),
+            ...(message.type === 'VOICE' && message.voiceUrl ? { voiceUrl: message.voiceUrl } : {}),
+            senderName,
+            senderId: senderId.toString(),
+          };
+
+          const voiceApns = message.type === 'VOICE'
+            ? {
+                headers: {
+                  'apns-priority': '10',
+                },
+                payload: {
+                  aps: {
+                    'content-available': 1,
+                    'mutable-content': 1,
+                    sound: 'tini_incoming.wav',
+                  },
+                },
+              }
+            : null;
 
           notificationService.sendToUser(participantId, {
             title: isInitialDirectRequest ? 'New message request' : title,
@@ -361,12 +395,8 @@ class MessageService {
             type: isInitialDirectRequest
               ? 'FC_MESSAGE_REQUEST'
               : message.type === 'VOICE' ? 'FC_VOICE_MESSAGE' : 'FC_NEW_MESSAGE',
-            data: {
-              conversationId: conversationId.toString(),
-              messageId: message._id.toString(),
-              senderId: senderId.toString(),
-              type: message.type,
-            },
+            data: pushData,
+            ...(voiceApns ? { apns: voiceApns } : {}),
           }).catch((err) => console.warn('[FC FCM Push Error]:', err.message));
         }
       }

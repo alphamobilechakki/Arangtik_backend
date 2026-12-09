@@ -326,6 +326,24 @@ None.
 
 ---
 
+### Personalized Default Landing Screen
+The landing preference API selects a default app feature from recent usage. The mobile app should cache `effectiveFeature` for immediate launch and sync this API in the background. Supported feature IDs are `wardrobe`, `tiniTini`, and `jewellery`; usage event types are `feature_open` and `meaningful_action`.
+
+#### Get preference
+- **Method:** `GET` — **Endpoint:** `/api/auth/landing-preference` — **Access:** Protected.
+
+#### Set manual preference
+- **Method:** `PATCH` — **Endpoint:** `/api/auth/landing-preference` — **Access:** Protected.
+- **Body:** `{ "manualOverride": "AUTO" }` or a supported feature ID. A fixed feature overrides automatic selection until changed back to `AUTO`.
+
+#### Submit usage batch
+- **Method:** `POST` — **Endpoint:** `/api/auth/landing-preference/usage` — **Access:** Protected.
+- **Body:** `{ "events": [{ "feature": "wardrobe", "eventType": "feature_open", "count": 1 }] }`. `count` is optional, integer 1–20; batches contain 1–100 events. The backend assigns event weights and applies time decay.
+
+Successful responses use the standard API envelope. `data` contains `scores`, `defaultFeature`, `manualOverride`, `effectiveFeature`, and `lastUpdatedAt`.
+
+---
+
 ### 2.5. Upload Profile Image & Face Biometric Registration
 *Uploads a profile picture and automatically executes the Face AI pipeline to validate that the photo contains exactly 1 clear human face. Computes a 128-dimensional facial embedding vector and stores it as the user's reference biometric for AI Try-On and Face Recognition.*
 

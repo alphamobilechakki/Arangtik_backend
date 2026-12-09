@@ -2,6 +2,8 @@ const authService = require('./auth.service');
 const asyncHandler = require('../../utils/asyncHandler');
 const ApiResponse = require('../../utils/apiResponse');
 const { formatUploadUrl } = require('../../utils/url.util');
+const { LandingPreferenceService } = require('./landingPreference.service');
+const landingPreferenceService = new LandingPreferenceService();
 
 class AuthController {
   /**
@@ -178,6 +180,21 @@ class AuthController {
         ? 'Top-level 15-minute auto-delete enabled for default chats'
         : 'Top-level 15-minute auto-delete disabled for default chats'
     );
+  });
+
+  getLandingPreference = asyncHandler(async (req, res) => {
+    const result = await landingPreferenceService.get(req.user.id);
+    return ApiResponse.success(res, result, 'Landing preference retrieved successfully');
+  });
+
+  updateLandingPreference = asyncHandler(async (req, res) => {
+    const result = await landingPreferenceService.updateOverride(req.user.id, req.body.manualOverride);
+    return ApiResponse.success(res, result, 'Landing preference updated successfully');
+  });
+
+  recordLandingUsage = asyncHandler(async (req, res) => {
+    const result = await landingPreferenceService.recordUsage(req.user.id, req.body.events);
+    return ApiResponse.success(res, result, 'Feature usage recorded successfully');
   });
 }
 

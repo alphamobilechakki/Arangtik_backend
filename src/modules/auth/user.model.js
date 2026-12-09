@@ -119,6 +119,24 @@ const userSchema = new mongoose.Schema(
         default: true,
       },
     },
+    landingPreference: {
+      scores: {
+        wardrobe: { type: Number, default: 0, min: 0 },
+        tiniTini: { type: Number, default: 0, min: 0 },
+        jewellery: { type: Number, default: 0, min: 0 },
+      },
+      defaultFeature: {
+        type: String,
+        enum: ['wardrobe', 'tiniTini', 'jewellery'],
+
+      },
+      manualOverride: {
+        type: String,
+        enum: ['AUTO', 'wardrobe', 'tiniTini', 'jewellery'],
+        default: 'AUTO',
+      },
+      lastUpdatedAt: { type: Date, default: Date.now },
+    },
   },
   { timestamps: true }
 );

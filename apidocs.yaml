@@ -236,6 +236,81 @@ paths:
                     type: array
                     items:
                       type: string
+  "/auth/landing-preference":
+    get:
+      tags: ["Authentication & Profile"]
+      summary: Get personalized landing preference
+      security:
+        - BearerAuth: []
+      responses:
+        200:
+          description: Landing preference retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+                  data:
+                    type: object
+                    properties:
+                      scores:
+                        type: object
+                        properties:
+                          wardrobe: { type: number, example: 8 }
+                          tiniTini: { type: number, example: 3 }
+                          jewellery: { type: number, example: 1 }
+                      defaultFeature: { type: string, enum: [wardrobe, tiniTini, jewellery] }
+                      manualOverride: { type: string, enum: [AUTO, wardrobe, tiniTini, jewellery] }
+                      effectiveFeature: { type: string, enum: [wardrobe, tiniTini, jewellery] }
+                      lastUpdatedAt: { type: string, format: date-time, nullable: true }
+    patch:
+      tags: ["Authentication & Profile"]
+      summary: Set automatic or manually selected landing feature
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [manualOverride]
+              properties:
+                manualOverride: { type: string, enum: [AUTO, wardrobe, tiniTini, jewellery] }
+      responses:
+        200:
+          description: Landing preference updated
+  "/auth/landing-preference/usage":
+    post:
+      tags: ["Authentication & Profile"]
+      summary: Submit a batch of feature usage events
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [feature, eventType]
+                    properties:
+                      feature: { type: string, enum: [wardrobe, tiniTini, jewellery] }
+                      eventType: { type: string, enum: [feature_open, meaningful_action] }
+                      count: { type: integer, minimum: 1, maximum: 20, default: 1 }
+      responses:
+        200:
+          description: Usage recorded and preference recalculated
+        400:
+          description: Invalid event batch
   "/auth/profile":
     get:
       tags:

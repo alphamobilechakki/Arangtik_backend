@@ -153,7 +153,7 @@ class NotificationService {
   /**
    * Send notification to all active devices of a user
    */
-  async sendToUser(userId, { title, body, data = {}, type = 'OTHER', imageUrl = null }) {
+  async sendToUser(userId, { title, body, data = {}, type = 'OTHER', imageUrl = null, apns = null }) {
     if (!userId) {
       console.warn('[FCM]: sendToUser called without userId');
       return { success: false, reason: 'MISSING_USER_ID' };
@@ -202,9 +202,9 @@ class NotificationService {
     const lastCreatedDevice = activeTokens[0];
     const tokens = [lastCreatedDevice.token];
     const sanitizedData = this.formatDataPayload({
+      type,
       ...data,
       notificationId: notificationDoc ? notificationDoc._id.toString() : '',
-      type,
     });
 
     const messaging = getMessaging();
@@ -228,6 +228,28 @@ class NotificationService {
 
     // 4. Live FCM HTTP v1 Delivery via Firebase Admin SDK
     try {
+      const defaultApns = {
+        payload: {
+          aps: {
+            sound: 'default',
+            badge: 1,
+          },
+        },
+      };
+      const apnsConfig = apns
+        ? {
+            ...(apns.headers ? { headers: apns.headers } : {}),
+            payload: {
+              ...defaultApns.payload,
+              ...(apns.payload || {}),
+              aps: {
+                ...defaultApns.payload.aps,
+                ...(apns.payload?.aps || {}),
+              },
+            },
+          }
+        : defaultApns;
+
       const message = {
         tokens,
         notification: {
@@ -245,14 +267,7 @@ class NotificationService {
             ...(imageUrl ? { imageUrl } : {}),
           },
         },
-        apns: {
-          payload: {
-            aps: {
-              sound: 'default',
-              badge: 1,
-            },
-          },
-        },
+        apns: apnsConfig,
       };
 
       const response = await messaging.sendEachForMulticast(message);

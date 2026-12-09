@@ -4,6 +4,7 @@ const authController = require('./auth.controller');
 const { protect } = require('../../middlewares/auth.middleware');
 
 const upload = require('../../middlewares/upload.middleware');
+const { validateOverride, validateUsageBatch } = require('./landingPreference.validation');
 
 // Public OTP Authentication Routes
 router.post('/send-otp', authController.sendOtp);
@@ -31,5 +32,10 @@ router.delete('/device-token', protect, validateRemoveToken, notificationControl
 // User-level Frequent Connect 15-minute auto-delete setting (Top Level ON/OFF)
 router.get('/fc-auto-delete', protect, authController.getFcAutoDeleteSetting);
 router.patch('/fc-auto-delete', protect, authController.updateFcAutoDeleteSetting);
+
+// Personalized default landing screen preference and batched usage signals
+router.get('/landing-preference', protect, authController.getLandingPreference);
+router.patch('/landing-preference', protect, validateOverride, authController.updateLandingPreference);
+router.post('/landing-preference/usage', protect, validateUsageBatch, authController.recordLandingUsage);
 
 module.exports = router;
