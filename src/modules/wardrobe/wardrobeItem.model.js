@@ -151,6 +151,12 @@ const WardrobeItemSchema = new mongoose.Schema(
       default: 'COMPLETED',
       index: true,
     },
+    processingProgress: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0,
+    },
     failureReason: {
       type: String,
       trim: true,

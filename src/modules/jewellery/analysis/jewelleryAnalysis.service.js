@@ -154,6 +154,15 @@ const processAndSaveJewelleryItem = async (userId, file, options = {}) => {
     lastModifiedBy:   userId,
   });
 
+  require('../../../queues/core/itemProgress').emitItemProgress({
+    userId,
+    itemId: initialItem._id,
+    type: 'jewellery',
+    event: 'jewellery:status',
+    status: 'PROCESSING',
+    progress: 0,
+  });
+
   // ── Dispatch to background ───────────────────────────────────────────────
   const jobPayload = { itemId: initialItem._id, userId, file, options };
 

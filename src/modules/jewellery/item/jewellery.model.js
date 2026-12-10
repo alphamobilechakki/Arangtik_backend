@@ -98,6 +98,12 @@ const jewellerySchema = new mongoose.Schema(
       default: 'COMPLETED',
       index: true,
     },
+    processingProgress: {
+      type: Number,
+      min: 0,
+      max: 100,
+      default: 0,
+    },
     aiAnalysis: {
       model: { type: String, trim: true },
       confidence: { type: Number },

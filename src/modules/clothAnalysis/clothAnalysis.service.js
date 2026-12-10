@@ -535,6 +535,15 @@ const processAndSaveWardrobeItem = async (userId, file, options = {}) => {
     isActive: true,
   });
 
+  require('../../queues/core/itemProgress').emitItemProgress({
+    userId,
+    itemId: initialItem._id,
+    type: 'cloth',
+    event: 'cloth:status',
+    status: 'PROCESSING',
+    progress: 0,
+  });
+
   // Dispatch background 3D Ghost-Mannequin job:
   // 1. If Redis is available, enqueue via BullMQ with automatic retries, backoff, and concurrency
   // 2. If Redis is offline/fallback, execute smoothly via setImmediate in-memory worker

@@ -1,6 +1,20 @@
 const { createWorker } = require('../core/base.worker');
 const { JEWELLERY_AI_QUEUE_NAME } = require('./jewelleryAi.queue');
 const Jewellery = require('../../modules/jewellery/item/jewellery.model');
+const { reportItemProgress } = require('../core/itemProgress');
+
+const reportJewelleryProgress = (job, status, progress, errorMessage) =>
+  reportItemProgress({
+    job,
+    model: Jewellery,
+    itemId: job.data.itemId,
+    userId: job.data.userId,
+    type: 'jewellery',
+    event: 'jewellery:status',
+    status,
+    progress,
+    errorMessage,
+  });
 
 let jewelleryAiWorker = null;
 
@@ -11,16 +25,36 @@ const processJewelleryJob = async (job) => {
   const { itemId, userId, file, options } = job.data;
   console.log(`[BullMQ Worker] 🚀 Jewellery Job #${job.id} — Item: ${itemId} (Attempt ${job.attemptsMade + 1}/${job.opts.attempts})`);
 
-  await job.updateProgress(20);
   const { runBackgroundJewelleryPipeline } = require('../../modules/jewellery/analysis/jewelleryAnalysis.service');
+  let progressTimer = null;
+  let currentProgress = 35;
+  let pipelineRunning = true;
 
   try {
-    await job.updateProgress(30);
+    await reportJewelleryProgress(job, 'PROCESSING', 10);
+    await reportJewelleryProgress(job, 'PROCESSING', 25);
+    await reportJewelleryProgress(job, 'PROCESSING', 35);
+
+    // Mirror avatar generation: estimate progress while the synchronous Python call runs.
+    progressTimer = setInterval(() => {
+      if (pipelineRunning && currentProgress < 85) {
+        currentProgress = Math.min(85, currentProgress + 5);
+        reportJewelleryProgress(job, 'PROCESSING', currentProgress).catch(() => {});
+      }
+    }, 2500);
+
     await runBackgroundJewelleryPipeline(itemId, userId, file, options || {});
-    await job.updateProgress(100);
+    pipelineRunning = false;
+    const persistedItem = await Jewellery.findById(itemId).select('processingStatus processingFailureReason').lean();
+    if (persistedItem?.processingStatus === 'FAILED') {
+      throw new Error(persistedItem.processingFailureReason || 'Jewellery AI processing failed');
+    }
+    await reportJewelleryProgress(job, 'PROCESSING', 90);
+    await reportJewelleryProgress(job, 'COMPLETED', 100, '');
     console.log(`[BullMQ Worker] ✅ Jewellery Job #${job.id} done — Item: ${itemId}`);
     return { success: true, itemId, processedAt: new Date().toISOString() };
   } catch (err) {
+    pipelineRunning = false;
     console.error(`[BullMQ Worker] ⚠️ Jewellery Job #${job.id} error:`, err.message);
 
     // Mark FAILED in DB only after all retries exhausted
@@ -28,11 +62,17 @@ const processJewelleryJob = async (job) => {
       console.error(`[BullMQ Worker] 🚨 Jewellery Item ${itemId} exhausted all retries — marking FAILED`);
       await Jewellery.findByIdAndUpdate(itemId, {
         processingStatus:        'FAILED',
+        processingProgress:      0,
         processingFailureReason: err.message || 'AI pipeline failed after 3 retries',
       }).catch(() => {});
+      await reportJewelleryProgress(job, 'FAILED', 0, err.message || 'Jewellery AI processing failed');
+    } else {
+      await reportJewelleryProgress(job, 'PROCESSING', Math.min(currentProgress, 85));
     }
 
     throw err; // re-throw so BullMQ schedules retry / backoff
+  } finally {
+    if (progressTimer) clearInterval(progressTimer);
   }
 };
 

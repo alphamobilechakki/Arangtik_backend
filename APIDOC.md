@@ -478,6 +478,18 @@ On completion:
 }
 ```
 
+#### Clothing and Jewellery Processing Progress
+Clothing and jewellery uploads emit progress to the owning user's Socket.IO room, following the avatar progress pattern. Listen for `cloth:status` and `jewellery:status` respectively. Each event includes the item ID so clients can associate progress with an upload:
+```json
+{
+  "itemId": "6742d810b02891f7c81a4001",
+  "type": "cloth",
+  "status": "PROCESSING",
+  "progress": 65
+}
+```
+On failure, `status` is `FAILED`, `progress` is `0`, and `errorMessage` contains the failure reason. Item responses expose `processingStatus` and `processingProgress` so clients can recover the latest state after reconnecting. Progress during the long-running AI pipeline is an estimate, matching avatar generation.
+
 ---
 
 ### 2.7. Get User Avatar & AI Progress
