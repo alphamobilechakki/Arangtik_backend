@@ -3,6 +3,7 @@ const router = express.Router();
 const jewelleryBoxController = require('./jewelleryBox.controller');
 const { protect } = require('../../../middlewares/auth.middleware');
 const { uploadSingleImage } = require('../../../middlewares/upload.middleware');
+const { checkQuota } = require('../../../middlewares/quota.middleware');
 const {
   validateCreateBox,
   validateUpdateBox,
@@ -19,6 +20,7 @@ router.get('/:id', validateBoxId, jewelleryBoxController.getById);
 
 router.post(
   '/',
+  checkQuota('jewelleryCollections'),
   uploadCover,
   validateCreateBox,
   jewelleryBoxController.create

@@ -2,6 +2,8 @@ const UserSubscription = require('../modules/subscription/userSubscription.model
 const SubscriptionPlan = require('../modules/subscription/plan.model');
 const Wardrobe = require('../modules/wardrobe/wardrobe.model');
 const WardrobeItem = require('../modules/wardrobe/wardrobeItem.model');
+const JewelleryBox = require('../modules/jewellery/box/jewelleryBox.model');
+const Jewellery = require('../modules/jewellery/item/jewellery.model');
 const Outfit = require('../modules/outfit/outfit.model');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
@@ -121,6 +123,10 @@ const checkQuota = (quotaKey, options = {}) => {
       currentCount = await WardrobeItem.countDocuments({ userId, status: 'ACTIVE' });
     } else if (quotaKey === 'favouriteOutfits') {
       currentCount = await Outfit.countDocuments({ userId, isFavorite: true });
+    } else if (quotaKey === 'jewelleryCollections') {
+      currentCount = await JewelleryBox.countDocuments({ userId });
+    } else if (quotaKey === 'jewelleryItems') {
+      currentCount = await Jewellery.countDocuments({ userId });
     }
 
     if (currentCount >= limit) {
@@ -129,6 +135,13 @@ const checkQuota = (quotaKey, options = {}) => {
         `You have reached your limit of ${limit} ${quotaKey} (currently using ${currentCount}). Please upgrade your plan to add more.`
       );
     }
+
+    // Make the remaining capacity available to controllers that accept batches.
+    // The initial check above still protects single-item requests.
+    req.quota = {
+      ...(req.quota || {}),
+      [quotaKey]: { limit, currentCount, remaining: Math.max(0, limit - currentCount) },
+    };
 
     next();
   });

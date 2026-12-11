@@ -1,7 +1,10 @@
 const asyncHandler = require('../../utils/asyncHandler');
 const ApiResponse = require('../../utils/apiResponse');
+const ApiError = require('../../utils/apiError');
 const wardrobeService = require('./wardrobe.service');
 const { formatUploadUrl } = require('../../utils/url.util');
+const fs = require('fs');
+const path = require('path');
 
 const extractFilesFromReq = (req) => {
   if (Array.isArray(req.files)) {
@@ -35,6 +38,21 @@ const addItem = asyncHandler(async (req, res) => {
 
   // Multi-Photo or Single Photo Upload mode (e.g. 1 to 50 gallery photos)
   if (files.length > 0) {
+    const itemQuota = req.quota?.clothingItems;
+    if (itemQuota && files.length > itemQuota.remaining) {
+      await Promise.all(
+        files.map((file) =>
+          file.path
+            ? fs.promises.unlink(file.path).catch(() => {})
+            : Promise.resolve()
+        )
+      );
+      throw new ApiError(
+        403,
+        `You can add ${itemQuota.remaining} more clothing item(s) under your current plan, but this request contains ${files.length}.`
+      );
+    }
+
     const clothAnalysisService = require('../clothAnalysis/clothAnalysis.service');
     const createdItems = [];
     const duplicateItems = [];
