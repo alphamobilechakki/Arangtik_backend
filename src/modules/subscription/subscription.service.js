@@ -5,6 +5,17 @@ const ApiError = require('../../utils/apiError');
 const { getRazorpayInstance } = require('../../config/razorpay.config');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../../config/env.config');
 
+const buildPlanSnapshot = (plan) => ({
+  code: plan.code,
+  name: plan.name,
+  description: plan.description,
+  displayOrder: plan.displayOrder,
+  isPopular: plan.isPopular,
+  pricing: plan.pricing?.map((price) => price.toObject ? price.toObject() : price) || [],
+  limits: plan.limits?.toObject ? plan.limits.toObject() : plan.limits,
+  isActive: plan.isActive,
+});
+
 class SubscriptionService {
   /**
    * Get active subscription plans for user/public display
@@ -90,6 +101,7 @@ class SubscriptionService {
         planId: plan._id,
         planCode: plan.code,
         planName: plan.name,
+        planSnapshot: buildPlanSnapshot(plan),
         durationMonths: duration,
         includesJewellery: Boolean(includesJewellery),
         status: 'pending',
@@ -164,8 +176,9 @@ class SubscriptionService {
     userSub.startedAt = now;
     userSub.expiresAt = expiresAt;
 
-    // Snapshot plan limits so future admin changes don't alter purchased rights
-    userSub.limitsSnapshot = plan.limits?.toObject ? plan.limits.toObject() : plan.limits;
+    // Snapshot the selected plan so later admin edits don't alter this purchase.
+    userSub.planSnapshot = buildPlanSnapshot(plan);
+    userSub.limitsSnapshot = userSub.planSnapshot.limits;
 
     userSub.monthlyUsage = {
       aiOutfitSuggestions: 0,
@@ -256,7 +269,8 @@ class SubscriptionService {
             sub.razorpayPaymentId = paymentId;
             sub.startedAt = now;
             sub.expiresAt = expiresAt;
-            sub.limitsSnapshot = plan.limits?.toObject ? plan.limits.toObject() : plan.limits;
+            sub.planSnapshot = buildPlanSnapshot(plan);
+            sub.limitsSnapshot = sub.planSnapshot.limits;
             await sub.save();
           }
         }

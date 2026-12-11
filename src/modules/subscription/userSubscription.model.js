@@ -1,4 +1,22 @@
 const mongoose = require('mongoose');
+const SubscriptionPlan = require('./plan.model');
+
+const PlanPricingSchema = SubscriptionPlan.schema.path('pricing').schema;
+const PlanLimitsSchema = SubscriptionPlan.schema.path('limits').schema;
+
+const PlanSnapshotSchema = new mongoose.Schema(
+  {
+    code: { type: String, enum: ['basic', 'plus', 'pro'] },
+    name: { type: String, trim: true },
+    description: { type: String, trim: true, default: '' },
+    displayOrder: { type: Number, default: 0 },
+    isPopular: { type: Boolean, default: false },
+    pricing: { type: [PlanPricingSchema], default: [] },
+    limits: { type: PlanLimitsSchema, default: () => ({}) },
+    isActive: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
 
 const MonthlyUsageSchema = new mongoose.Schema(
   {
@@ -50,6 +68,10 @@ const UserSubscriptionSchema = new mongoose.Schema(
     planName: {
       type: String,
       required: true,
+    },
+    planSnapshot: {
+      type: PlanSnapshotSchema,
+      default: () => ({}),
     },
     durationMonths: {
       type: Number,
@@ -109,12 +131,8 @@ const UserSubscriptionSchema = new mongoose.Schema(
     },
     // Immutable snapshot of limits & features assigned at subscription activation
     limitsSnapshot: {
-      type: mongoose.Schema.Types.Mixed,
-      default: {},
-    },
-    featuresSnapshot: {
-      type: mongoose.Schema.Types.Mixed,
-      default: {},
+      type: PlanLimitsSchema,
+      default: () => ({}),
     },
   },
   {
