@@ -307,6 +307,18 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
   const generationMode = options.generationMode || options.generation_mode || 'seedream';
   const jewelryType = options.jewelryType || options.jewelry_type || 'auto';
   const responseFormat = options.responseFormat || options.response_format || 'json';
+  if (!['source_angles', 'same_product_views'].includes(uploadMode)) {
+    throw new ApiError(422, 'upload_mode must be source_angles or same_product_views');
+  }
+  if (!['seedream', 'cutout'].includes(generationMode)) {
+    throw new ApiError(422, 'generation_mode must be seedream or cutout');
+  }
+  if (!['json', 'image_direct', 'stream_json'].includes(responseFormat)) {
+    throw new ApiError(422, 'response_format must be json, image_direct, or stream_json');
+  }
+  if (uploadMode === 'same_product_views' && (imagePaths.length < 2 || imagePaths.length > 5)) {
+    throw new ApiError(422, 'same_product_views requires between 2 and 5 image paths');
+  }
   const includeBase64 = options.includeBase64 !== undefined
     ? String(Boolean(options.includeBase64))
     : (options.include_base64 !== undefined ? String(options.include_base64) : 'false');
@@ -421,7 +433,22 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
   }
 
   try {
-    const jsonResult = await response.json();
+    let jsonResult;
+    if (contentType.includes('application/x-ndjson') || responseFormat === 'stream_json') {
+      const streamText = await response.text();
+      const records = streamText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const parsedRecords = records.map((line) => {
+        try { return JSON.parse(line); } catch (_) { return null; }
+      }).filter(Boolean);
+      jsonResult = parsedRecords.slice().reverse().find((record) =>
+        Array.isArray(record.garments) || Array.isArray(record.items) || record.output_png_url || record.output_png_base64
+      );
+      if (!jsonResult) {
+        throw new Error('Jewelry API stream contained no final result record');
+      }
+    } else {
+      jsonResult = await response.json();
+    }
     const rawItems = jsonResult.garments || jsonResult.items || jsonResult.images || jsonResult.results || [];
     const itemList = Array.isArray(rawItems) && rawItems.length > 0 ? rawItems : [jsonResult];
 
@@ -434,6 +461,7 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
         ...materialized[0],
         items: materialized,
         status: jsonResult.status || 'success',
+        success: jsonResult.success ?? true,
         jobId: jsonResult.job_id || null,
         totalGarments: jsonResult.total_garments ?? materialized.length,
         diagnostics: jsonResult.diagnostics || null,

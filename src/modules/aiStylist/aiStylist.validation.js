@@ -38,6 +38,26 @@ const validateGenerateLook = (req, res, next) => {
     }
   }
 
+  const enumFields = [
+    ['photographyStyle', ['auto', 'premium_studio', 'editorial_lookbook', 'natural_casual', 'traditional_royal', 'streetwear_lifestyle']],
+    ['posePreference', ['auto', 'relaxed_casual', 'confident_executive', 'traditional_graceful', 'classic_catalog']],
+    ['quality', ['auto', 'high', 'ultra', 'standard']],
+  ];
+  for (const [field, allowed] of enumFields) {
+    const value = req.body[field] ?? req.body[field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)];
+    if (value !== undefined && !allowed.includes(String(value))) {
+      throw new ApiError(400, `${field} must be one of: ${allowed.join(', ')}`);
+    }
+  }
+
+  const customPrompt = req.body.customPrompt ?? req.body.custom_prompt;
+  if (customPrompt !== undefined && (typeof customPrompt !== 'string' || customPrompt.length > 1000)) {
+    throw new ApiError(400, 'customPrompt must be a string of at most 1000 characters');
+  }
+  if (req.body.seed !== undefined && !Number.isInteger(Number(req.body.seed))) {
+    throw new ApiError(400, 'seed must be an integer');
+  }
+
   next();
 };
 

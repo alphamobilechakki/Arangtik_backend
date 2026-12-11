@@ -56,7 +56,12 @@ const runPythonVirtualTryon = async ({
   avatarUrl,
   garmentUrls,
   occasion = 'smart_casual',
-  maxCombinations = 1,
+  maxCombinations = 2,
+  photographyStyle = 'auto',
+  posePreference = 'auto',
+  quality = 'auto',
+  customPrompt = '',
+  seed,
   outputSubDir = 'ai-stylist',
   outputFilenamePrefix = 'look',
   onProgress,
@@ -71,7 +76,13 @@ const runPythonVirtualTryon = async ({
   }
 
   form.append('occasion', occasion || 'smart_casual');
-  form.append('max_combinations', String(maxCombinations || 1));
+  form.append('max_combinations', String(maxCombinations || 2));
+  form.append('photography_style', photographyStyle || 'auto');
+  form.append('pose_preference', posePreference || 'auto');
+  form.append('quality', quality || 'auto');
+  form.append('include_base64', 'false');
+  if (customPrompt) form.append('custom_prompt', String(customPrompt));
+  if (seed !== undefined && seed !== null && seed !== '') form.append('seed', String(seed));
 
   if (typeof onProgress === 'function') {
     await onProgress(35);

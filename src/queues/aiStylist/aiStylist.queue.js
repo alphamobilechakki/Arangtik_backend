@@ -16,7 +16,10 @@ const aiStylistQueue = createQueue(AI_STYLIST_QUEUE_NAME, {
  * Enqueue a virtual try-on generation job
  */
 const enqueueAiStylistJob = async (payload) => {
-  const { lookId, userId, avatarUrl, garmentUrls, occasion, maxCombinations } = payload;
+  const {
+    lookId, userId, avatarUrl, garmentUrls, occasion, maxCombinations,
+    photographyStyle, posePreference, quality, customPrompt, seed,
+  } = payload;
 
   const job = await aiStylistQueue.add(
     `tryon-${lookId}`,
@@ -27,6 +30,11 @@ const enqueueAiStylistJob = async (payload) => {
       garmentUrls,
       occasion: occasion || 'smart_casual',
       maxCombinations: maxCombinations || 1,
+      photographyStyle: photographyStyle || 'auto',
+      posePreference: posePreference || 'auto',
+      quality: quality || 'auto',
+      customPrompt: customPrompt || '',
+      ...(seed !== undefined && seed !== null ? { seed: Number(seed) } : {}),
     },
     {
       jobId: `ai-stylist-${lookId}`,

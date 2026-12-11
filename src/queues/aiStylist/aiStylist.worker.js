@@ -27,7 +27,10 @@ const emitLookStatus = (userId, payload) => {
  * BullMQ processor: calls Python /api/virtual-tryon, saves result image, updates AiLook
  */
 const processAiStylistJob = async (job) => {
-  const { lookId, userId, avatarUrl, garmentUrls, occasion, maxCombinations } = job.data;
+  const {
+    lookId, userId, avatarUrl, garmentUrls, occasion, maxCombinations,
+    photographyStyle, posePreference, quality, customPrompt, seed,
+  } = job.data;
 
   await AiLook.findByIdAndUpdate(lookId, { status: 'PROCESSING' });
   emitLookStatus(userId, { lookId, status: 'PROCESSING' });
@@ -39,6 +42,11 @@ const processAiStylistJob = async (job) => {
       garmentUrls,
       occasion,
       maxCombinations,
+      photographyStyle,
+      posePreference,
+      quality,
+      customPrompt,
+      seed,
       outputSubDir: 'ai-stylist',
       outputFilenamePrefix: `look_${lookId}`,
       onProgress: (pct) => job.updateProgress(pct),

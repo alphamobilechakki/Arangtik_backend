@@ -460,13 +460,34 @@ class AuthService {
    * Add or update user avatar (supports uploaded file via Python AI or JSON avatar URL)
    * PATCH /api/auth/avatar
    */
-  async updateAvatar(userId, avatarInput = null, file = null) {
+  async updateAvatar(userId, avatarInput = null, file = null, generationOptions = {}) {
     const user = await User.findById(userId);
     if (!user) {
       throw new ApiError(404, 'User not found');
     }
 
     if (file) {
+      // Legacy style values are accepted by the service but resolve to realistic.
+      const style = 'realistic';
+      const haloColor = generationOptions.halo_color || generationOptions.haloColor || 'auto';
+      const doodleAccent = generationOptions.doodle_accent || generationOptions.doodleAccent || 'none';
+      const quality = generationOptions.quality || 'standard';
+      const allowedOptions = {
+        haloColor: ['auto', 'soft_blue', 'periwinkle', 'lavender', 'blush_pink', 'mint_green', 'warm_amber'],
+        doodleAccent: ['none', 'auto', 'heart', 'sparks', 'stars'],
+        quality: ['standard', 'high'],
+      };
+      for (const [key, allowed] of Object.entries(allowedOptions)) {
+        const value = { haloColor, doodleAccent, quality }[key];
+        if (!allowed.includes(String(value))) {
+          throw new ApiError(400, `${key} must be one of: ${allowed.join(', ')}`);
+        }
+      }
+      const customPrompt = generationOptions.custom_prompt || generationOptions.customPrompt || '';
+      if (typeof customPrompt !== 'string' || customPrompt.length > 1000) {
+        throw new ApiError(400, 'custom_prompt must be a string of at most 1000 characters');
+      }
+
       // Do NOT save the raw uploaded image to user.avatar; only store Python-generated avatar
       user.avatarStatus = 'PENDING';
       user.avatarProgress = 0;
@@ -480,6 +501,11 @@ class AuthService {
           filePath: file.path,
           filename: file.filename || file.originalname,
           mimetype: file.mimetype,
+          style,
+          haloColor,
+          doodleAccent,
+          quality,
+          customPrompt,
         });
       } catch (queueErr) {
         console.warn('[AuthService] Avatar AI queue enqueue failed:', queueErr.message);

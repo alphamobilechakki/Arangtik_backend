@@ -61,7 +61,10 @@ const resolveWardrobeGarment = async (itemId, userId, allowedCategories, label) 
  * Create an AiLook record and enqueue the Python Virtual Try-On job
  */
 const generateLook = async (userId, payload) => {
-  const { topWearId, bottomWearId, jewelleryIds = [], eventId, maxCombinations = 1 } = payload;
+  const {
+    topWearId, bottomWearId, jewelleryIds = [], eventId, maxCombinations = 1,
+    photographyStyle, posePreference, quality, customPrompt, seed,
+  } = payload;
 
   // 1. Prevent duplicate concurrent generation per user
   const activeLook = await AiLook.findOne({
@@ -137,6 +140,11 @@ const generateLook = async (userId, payload) => {
     garmentUrls,
     occasion: pythonOccasion,
     maxCombinations,
+    photographyStyle: photographyStyle || payload.photography_style,
+    posePreference: posePreference || payload.pose_preference,
+    quality,
+    customPrompt: customPrompt || payload.custom_prompt,
+    seed,
   });
 
   aiLook.bullmqJobId = job.id ? String(job.id) : '';

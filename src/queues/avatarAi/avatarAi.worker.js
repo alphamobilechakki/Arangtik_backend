@@ -71,6 +71,8 @@ const processAvatarJob = async (job) => {
     style,
     haloColor,
     doodleAccent,
+    quality,
+    customPrompt,
   } = job.data;
 
   console.log(
@@ -99,6 +101,10 @@ const processAvatarJob = async (job) => {
   if (style)        form.append('style', style);
   if (haloColor)    form.append('halo_color', haloColor);
   if (doodleAccent) form.append('doodle_accent', doodleAccent);
+  form.append('quality', quality || 'standard');
+  form.append('response_format', 'json');
+  form.append('include_base64', 'false');
+  if (customPrompt) form.append('custom_prompt', customPrompt);
 
   await reportProgress(job, userId, 'PROCESSING', 35);
 

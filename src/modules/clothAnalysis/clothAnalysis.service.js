@@ -63,7 +63,7 @@ const mapAiCategoryToDbCategory = (aiCategory) => {
 
 /**
  * Calls Python Cloth Studio API (POST /api/generate-cloth)
- * Generates 1024x1024 white-background studio catalog PNG(s) from a clothing photo.
+ * Generates 2048x2048 white-background studio PNG(s) from a clothing photo.
  * Strictly rejects non-clothing/jewelry uploads with HTTP 422.
  *
  * @param {string} imagePath Local path to original image file
@@ -214,6 +214,14 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
             presentationMode: it.presentation_mode || null,
             validationMetrics: it.validation_metrics || null,
             processingRoute,
+            jobId: jsonResult.job_id || null,
+            status: jsonResult.status || null,
+            success: jsonResult.success ?? null,
+            totalGarments: jsonResult.total_garments ?? items.length,
+            garmentId: it.garment_id || null,
+            resolution: it.resolution || null,
+            detectedItemCount: it.detected_item_count ?? null,
+            sourceUploadIndex: it.source_upload_index ?? 0,
           });
         } else if (it.output_png_url || it.url || it.imageUrl || it.png_url || it.output_url) {
           const rawUrl = it.output_png_url || it.url || it.png_url || it.output_url || it.imageUrl;
@@ -248,6 +256,14 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
             presentationMode: it.presentation_mode || null,
             validationMetrics: it.validation_metrics || null,
             processingRoute,
+            jobId: jsonResult.job_id || null,
+            status: jsonResult.status || null,
+            success: jsonResult.success ?? null,
+            totalGarments: jsonResult.total_garments ?? items.length,
+            garmentId: it.garment_id || null,
+            resolution: it.resolution || null,
+            detectedItemCount: it.detected_item_count ?? null,
+            sourceUploadIndex: it.source_upload_index ?? 0,
           });
         }
       }
@@ -271,6 +287,14 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
           garmentType: singleMappedCat || singleAiCategory,
           category: singleMappedCat,
           title: singleAiTitle,
+          jobId: jsonResult.job_id || null,
+          status: jsonResult.status || null,
+          success: jsonResult.success ?? null,
+          totalGarments: jsonResult.total_garments ?? 1,
+          garmentId: jsonResult.garment_id || null,
+          resolution: jsonResult.resolution || null,
+          detectedItemCount: jsonResult.detected_item_count ?? null,
+          sourceUploadIndex: jsonResult.source_upload_index ?? 0,
         });
       } else {
         const rawSingleUrl = jsonResult.output_png_url || jsonResult.png_url || jsonResult.output_url || jsonResult.imageUrl || jsonResult.url;
@@ -300,6 +324,14 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
             garmentType: singleMappedCat || singleAiCategory,
             category: singleMappedCat,
             title: singleAiTitle,
+            jobId: jsonResult.job_id || null,
+            status: jsonResult.status || null,
+            success: jsonResult.success ?? null,
+            totalGarments: jsonResult.total_garments ?? 1,
+            garmentId: jsonResult.garment_id || null,
+            resolution: jsonResult.resolution || null,
+            detectedItemCount: jsonResult.detected_item_count ?? null,
+            sourceUploadIndex: jsonResult.source_upload_index ?? 0,
           });
         }
       }

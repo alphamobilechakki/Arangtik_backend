@@ -24,9 +24,10 @@ const avatarAiQueue = createQueue(AVATAR_AI_QUEUE_NAME, {
  * @param {string} payload.filename Original filename (e.g. "photo.jpg")
  * @param {string} payload.mimetype MIME type (e.g. "image/jpeg")
  * @param {string} [payload.originalAvatarUrl] URL of the original uploaded image (fallback)
- * @param {string} [payload.style]        "vector_art" | "digital_illustration" | "anime_portrait"
- * @param {string} [payload.haloColor]    "auto" | "soft_blue" | "lavender" | "blush_pink" | "mint_green"
- * @param {string} [payload.doodleAccent] "auto" | "crown" | "heart" | "sparks" | "none"
+ * @param {string} [payload.style]        Avatar style (legacy values resolve to realistic)
+ * @param {string} [payload.haloColor]    Halo color from the Avatar Studio API options
+ * @param {string} [payload.doodleAccent] Doodle accent from the Avatar Studio API options
+ * @param {string} [payload.quality]       "standard" | "high"
  * @returns {Promise<Job>} BullMQ Job instance
  */
 const enqueueAvatarJob = async (payload) => {
@@ -58,9 +59,11 @@ const enqueueAvatarJob = async (payload) => {
       filename: payload.filename,
       mimetype: payload.mimetype || 'image/jpeg',
       originalAvatarUrl: payload.originalAvatarUrl || '',
-      style: payload.style || 'vector_art',
+      style: payload.style || 'realistic',
       haloColor: payload.haloColor || 'auto',
-      doodleAccent: payload.doodleAccent || 'auto',
+      doodleAccent: payload.doodleAccent || 'none',
+      quality: payload.quality || 'standard',
+      customPrompt: payload.customPrompt || '',
       enqueuedAt: new Date().toISOString(),
     },
     {
