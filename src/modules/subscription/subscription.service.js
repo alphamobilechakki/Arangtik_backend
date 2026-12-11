@@ -47,8 +47,8 @@ class SubscriptionService {
       throw new ApiError(400, `Pricing tier for ${duration} months not configured for ${plan.name} plan`);
     }
 
-    const priceInRupees = includesJewellery ? tier.priceWith : tier.priceWithout;
-    if (priceInRupees <= 0) {
+    const priceInRupees = tier.price;
+    if (priceInRupees === undefined || priceInRupees === null || priceInRupees <= 0) {
       throw new ApiError(400, 'Invalid price configured for selected tier');
     }
 
@@ -164,9 +164,8 @@ class SubscriptionService {
     userSub.startedAt = now;
     userSub.expiresAt = expiresAt;
 
-    // Snapshot plan limits & features so future admin changes don't alter purchased rights
+    // Snapshot plan limits so future admin changes don't alter purchased rights
     userSub.limitsSnapshot = plan.limits?.toObject ? plan.limits.toObject() : plan.limits;
-    userSub.featuresSnapshot = plan.features?.toObject ? plan.features.toObject() : plan.features;
 
     userSub.monthlyUsage = {
       aiOutfitSuggestions: 0,
@@ -258,7 +257,6 @@ class SubscriptionService {
             sub.startedAt = now;
             sub.expiresAt = expiresAt;
             sub.limitsSnapshot = plan.limits?.toObject ? plan.limits.toObject() : plan.limits;
-            sub.featuresSnapshot = plan.features?.toObject ? plan.features.toObject() : plan.features;
             await sub.save();
           }
         }

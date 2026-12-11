@@ -44,7 +44,6 @@ class AdminSubscriptionService {
       isPopular: Boolean(data.isPopular),
       pricing: Array.isArray(data.pricing) ? data.pricing : [],
       limits: data.limits || {},
-      features: data.features || {},
       isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
     });
 
@@ -52,7 +51,7 @@ class AdminSubscriptionService {
   }
 
   /**
-   * Update subscription plan (prices, limits, features, details)
+   * Update subscription plan (prices, limits, details)
    */
   async updatePlan(id, data) {
     const plan = await SubscriptionPlan.findById(id);
@@ -71,16 +70,10 @@ class AdminSubscriptionService {
     }
 
     if (data.limits && typeof data.limits === 'object') {
+      const currentLimits = plan.limits?.toObject ? plan.limits.toObject() : (plan.limits || {});
       plan.limits = {
-        ...plan.limits.toObject(),
+        ...currentLimits,
         ...data.limits,
-      };
-    }
-
-    if (data.features && typeof data.features === 'object') {
-      plan.features = {
-        ...plan.features.toObject(),
-        ...data.features,
       };
     }
 

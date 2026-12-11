@@ -7,12 +7,7 @@ const PlanPricingSchema = new mongoose.Schema(
       enum: [1, 3, 6, 12],
       required: true,
     },
-    priceWithout: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-    priceWith: {
+    price: {
       type: Number,
       required: true,
       min: 0,
@@ -33,24 +28,14 @@ const PlanLimitsSchema = new mongoose.Schema(
       default: 30,
       min: 0,
     },
-    aiOutfitSuggestions: {
-      type: Number,
-      default: 5,
-      min: 0,
-    },
-    virtualTryOn: {
-      type: Number,
-      default: 2,
-      min: 0,
-    },
     laundryOrders: {
       type: Number,
       default: 2,
       min: 0,
     },
-    favouriteOutfits: {
+    coins: {
       type: Number,
-      default: 10,
+      default: 0,
       min: 0,
     },
     jewelleryCollections: {
@@ -62,32 +47,6 @@ const PlanLimitsSchema = new mongoose.Schema(
       type: Number,
       default: 10,
       min: 0,
-    },
-  },
-  { _id: false }
-);
-
-const PlanFeaturesSchema = new mongoose.Schema(
-  {
-    basicCategorization: {
-      type: Boolean,
-      default: true,
-    },
-    occasionSuggestions: {
-      type: Boolean,
-      default: false,
-    },
-    weatherSuggestions: {
-      type: Boolean,
-      default: false,
-    },
-    colourSuggestions: {
-      type: Boolean,
-      default: false,
-    },
-    jewelleryEnabled: {
-      type: Boolean,
-      default: false,
     },
   },
   { _id: false }
@@ -128,10 +87,6 @@ const SubscriptionPlanSchema = new mongoose.Schema(
     },
     limits: {
       type: PlanLimitsSchema,
-      default: () => ({}),
-    },
-    features: {
-      type: PlanFeaturesSchema,
       default: () => ({}),
     },
     isActive: {
