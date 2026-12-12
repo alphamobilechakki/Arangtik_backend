@@ -203,6 +203,22 @@ const mapPythonJewelryCategoryToDbCode = (pyCategory) => {
   return null;
 };
 
+const getPythonErrorMessage = async (response, serviceName) => {
+  const body = await response.text().catch(() => '');
+  if (response.status >= 500) {
+    console.warn(`[${serviceName}] Python API error HTTP ${response.status}: ${body.slice(0, 200)}`);
+    return `${serviceName} failed (HTTP ${response.status}).`;
+  }
+
+  try {
+    const parsed = JSON.parse(body);
+    if (typeof parsed?.detail === 'string' && parsed.detail) return parsed.detail;
+    if (typeof parsed?.message === 'string' && parsed.message) return parsed.message;
+  } catch (_) {}
+
+  return body.slice(0, 300) || `${serviceName} rejected the request (HTTP ${response.status}).`;
+};
+
 /**
  * Materializes a single garment/jewelry item from the Python Jewelry Studio API
  * response (either base64 data URI or remote output_png_url) into a local WebP file.
@@ -300,9 +316,6 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
     .replace(/\/api\/(background-removal|generate-cloth|generate-jewelry)$/i, '');
   const jewelryEndpoint = (PYTHON_JEWELRY_API_URL || `${rawBase}/api/generate-jewelry`).replace(/\/+$/, '');
 
-  const primaryPath = imagePaths[0];
-  const primaryFileName = path.basename(primaryPath);
-
   const uploadMode = options.uploadMode || options.upload_mode || 'source_angles';
   const generationMode = options.generationMode || options.generation_mode || 'seedream';
   const jewelryType = options.jewelryType || options.jewelry_type || 'auto';
@@ -327,8 +340,9 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
     `[PythonJewelryAI] Calling Jewelry API (${jewelryEndpoint}, photos: ${imagePaths.length}, upload_mode: ${uploadMode}, generation_mode: ${generationMode}, jewelry_type: ${jewelryType})`
   );
 
+  const configuredTimeout = parseInt(PYTHON_JEWELRY_TIMEOUT_MS, 10);
+  const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 60000 ? configuredTimeout : 900000;
   let response = null;
-  let lastError = null;
 
   try {
     const formData = new FormData();
@@ -356,55 +370,33 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
     }
 
     const controller = new AbortController();
-    const configuredTimeout = parseInt(PYTHON_JEWELRY_TIMEOUT_MS, 10);
-    const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 60000 ? configuredTimeout : 900000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    const res = await fetch(jewelryEndpoint, {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      body: formData,
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-
-    if ([400, 413, 415, 422].includes(res.status)) {
-      let detailMsg = `Upload rejected by Jewelry API (HTTP ${res.status}).`;
-      try {
-        const errJson = await res.json();
-        if (typeof errJson?.detail === 'string' && errJson.detail) detailMsg = errJson.detail;
-      } catch (_) {
-        const errText = await res.text().catch(() => '');
-        if (errText) detailMsg = errText.slice(0, 300);
-      }
-      const valErr = new ApiError(res.status, detailMsg);
-      valErr.isValidationError = true;
-      throw valErr;
+    try {
+      response = await fetch(jewelryEndpoint, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: formData,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
     }
 
-    if (res.ok) {
-      response = res;
-    } else {
-      const errText = await res.text().catch(() => '');
-      console.warn(`[PythonJewelryAI] Endpoint ${jewelryEndpoint} returned HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    if (!response.ok) {
+      const detailMsg = await getPythonErrorMessage(response, 'Jewellery AI');
+      const apiError = new ApiError(response.status, detailMsg);
+      apiError.isValidationError = response.status < 500;
+      throw apiError;
     }
   } catch (err) {
-    if (err.isValidationError || [400, 413, 415, 422].includes(err.statusCode)) {
+    if (err.statusCode) {
       throw err;
     }
-    lastError = err;
-    console.warn(`[PythonJewelryAI] Error calling ${jewelryEndpoint}:`, err.message);
-  }
-
-  if (!response) {
-    console.warn(`[PythonJewelryAI] Python service unreachable at ${jewelryEndpoint} (${lastError?.message || 'Check connection'}). Fallback to original image.`);
-    return {
-      localPath: primaryPath,
-      url: formatUploadUrl(`/uploads/${primaryFileName}`),
-      filename: primaryFileName,
-      isFallback: true,
-      items: [],
-    };
+    const isTimeout = err.name === 'AbortError';
+    console.error(`[PythonJewelryAI] Error calling ${jewelryEndpoint}:`, err.message);
+    throw new ApiError(isTimeout ? 504 : 502, isTimeout
+      ? `Jewellery AI timed out after ${timeoutMs / 1000} seconds.`
+      : 'Could not connect to the Jewellery AI service.');
   }
 
   const cropsDir = path.join(__dirname, '../../../../uploads/crops');
@@ -449,6 +441,9 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
     } else {
       jsonResult = await response.json();
     }
+    if (jsonResult?.success === false || jsonResult?.status === 'error') {
+      throw new Error(jsonResult?.detail || jsonResult?.message || 'Jewellery AI reported a failed generation.');
+    }
     const rawItems = jsonResult.garments || jsonResult.items || jsonResult.images || jsonResult.results || [];
     const itemList = Array.isArray(rawItems) && rawItems.length > 0 ? rawItems : [jsonResult];
 
@@ -470,15 +465,10 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
     }
   } catch (parseErr) {
     console.warn('[PythonJewelryAI] Error parsing Python JSON response:', parseErr.message);
+    throw new ApiError(502, 'Jewellery AI returned an invalid or unusable success response.');
   }
 
-  return {
-    localPath: primaryPath,
-    url: formatUploadUrl(`/uploads/${primaryFileName}`),
-    filename: primaryFileName,
-    isFallback: true,
-    items: [],
-  };
+  throw new ApiError(502, 'Jewellery AI returned no generated jewellery images.');
 };
 
 // ---------------------------------------------------------------------------

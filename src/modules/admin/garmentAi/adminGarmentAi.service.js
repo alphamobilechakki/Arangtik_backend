@@ -2,7 +2,8 @@ const path = require('path');
 const fs = require('fs');
 const ApiError = require('../../../utils/apiError');
 const {
-  PYTHON_BG_REMOVAL_URL,
+  PYTHON_CLOTH_API_URL,
+  PYTHON_SERVICE_URL,
   PYTHON_SERVICE_TIMEOUT_MS,
 } = require('../../../config/env.config');
 
@@ -94,7 +95,10 @@ const testGarmentImage = async (file, options = {}) => {
   const responseFormat = options.response_format || options.responseFormat || 'json';
   const includeBase64 = options.include_base64 === 'true' || options.includeBase64 === true;
 
-  const bgRemovalUrl = (PYTHON_BG_REMOVAL_URL || 'https://bg.arangtik.com/api/background-removal').replace(/\/+$/, '');
+  const rawBase = (PYTHON_SERVICE_URL || 'https://bg.arangtik.com')
+    .replace(/\/+$/, '')
+    .replace(/\/api\/(background-removal|generate-cloth|generate-jewelry)$/i, '');
+  const clothEndpoint = (PYTHON_CLOTH_API_URL || `${rawBase}/api/generate-cloth`).replace(/\/+$/, '');
   const configuredTimeout = parseInt(PYTHON_SERVICE_TIMEOUT_MS, 10);
   const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 60000 ? configuredTimeout : 120000;
 
@@ -115,7 +119,7 @@ const testGarmentImage = async (file, options = {}) => {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    response = await fetch(bgRemovalUrl, {
+    response = await fetch(clothEndpoint, {
       method: 'POST',
       body: formData,
       signal: controller.signal,

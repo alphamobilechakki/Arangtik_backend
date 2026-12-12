@@ -61,6 +61,22 @@ const mapAiCategoryToDbCategory = (aiCategory) => {
   return null;
 };
 
+const getPythonErrorMessage = async (response) => {
+  const body = await response.text().catch(() => '');
+  if (response.status >= 500) {
+    console.warn(`[PythonClothAI] Python API error HTTP ${response.status}: ${body.slice(0, 200)}`);
+    return `Cloth AI service failed (HTTP ${response.status}).`;
+  }
+
+  try {
+    const parsed = JSON.parse(body);
+    if (typeof parsed?.detail === 'string' && parsed.detail) return parsed.detail;
+    if (typeof parsed?.message === 'string' && parsed.message) return parsed.message;
+  } catch (_) {}
+
+  return body.slice(0, 300) || `Cloth AI request was rejected (HTTP ${response.status}).`;
+};
+
 /**
  * Calls Python Cloth Studio API (POST /api/generate-cloth)
  * Generates 2048x2048 white-background studio PNG(s) from a clothing photo.
@@ -89,7 +105,8 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
   console.log(`[PythonClothAI] Calling Cloth API (${clothEndpoint}, file: ${fileName}, target_garment: ${options.targetGarment || 'all'})`);
 
   let response = null;
-  let lastError = null;
+  const configuredTimeout = parseInt(PYTHON_CLOTH_TIMEOUT_MS || PYTHON_SERVICE_TIMEOUT_MS, 10);
+  const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 30000 ? configuredTimeout : 120000;
 
   try {
     const formData = new FormData();
@@ -106,56 +123,32 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
     }
 
     const controller = new AbortController();
-    const configuredTimeout = parseInt(PYTHON_CLOTH_TIMEOUT_MS || PYTHON_SERVICE_TIMEOUT_MS, 10);
-    const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 30000 ? configuredTimeout : 120000;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    const res = await fetch(clothEndpoint, {
-      method: 'POST',
-      body: formData,
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-
-    if (res.status === 422) {
-      let detailMsg = 'Non-clothing upload rejected by Cloth API (HTTP 422).';
-      try {
-        const errJson = await res.json();
-        if (errJson?.detail) detailMsg = errJson.detail;
-      } catch (_) {
-        const errText = await res.text().catch(() => '');
-        if (errText) detailMsg = errText.slice(0, 300);
-      }
-      const valErr = new ApiError(422, detailMsg);
-      valErr.isValidationError = true;
-      throw valErr;
+    try {
+      response = await fetch(clothEndpoint, {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
     }
 
-    if (res.ok) {
-      response = res;
-    } else {
-      const errText = await res.text().catch(() => '');
-      console.warn(`[PythonClothAI] Endpoint ${clothEndpoint} returned HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    if (!response.ok) {
+      const detailMsg = await getPythonErrorMessage(response);
+      const apiError = new ApiError(response.status, detailMsg);
+      apiError.isValidationError = response.status < 500;
+      throw apiError;
     }
   } catch (err) {
-    if (err.isValidationError || err.statusCode === 422) {
+    if (err.statusCode) {
       throw err;
     }
-    lastError = err;
     console.warn(`[PythonClothAI] Error calling ${clothEndpoint}:`, err.message);
-  }
-
-  // Graceful fallback if Python service is offline / unreachable during development
-  if (!response) {
-    console.warn(`[PythonClothAI] Python service unreachable at ${clothEndpoint} (${lastError?.message || 'Check connection'}). Fallback to original image.`);
-    return [
-      {
-        localPath: imagePath,
-        url: formatUploadUrl(`/uploads/${fileName}`),
-        filename: fileName,
-        isFallback: true,
-      },
-    ];
+    const isTimeout = err.name === 'AbortError';
+    throw new ApiError(isTimeout ? 504 : 502, isTimeout
+      ? `Cloth AI timed out after ${timeoutMs / 1000} seconds.`
+      : 'Could not connect to the Cloth AI service.');
   }
 
   const cropsDir = path.join(__dirname, '../../../uploads/crops');
@@ -184,6 +177,9 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
   // Case B: JSON Response
   try {
     const jsonResult = await response.json();
+    if (jsonResult?.success === false || jsonResult?.status === 'error') {
+      throw new ApiError(502, 'Cloth AI reported a failed generation.');
+    }
     const items = jsonResult.garments || jsonResult.items || jsonResult.images || jsonResult.results || [];
     const processingRoute = jsonResult.processing_route || null;
     const processedList = [];
@@ -342,16 +338,11 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
     }
   } catch (parseErr) {
     console.warn('[PythonGarmentAI] Error parsing Python JSON response:', parseErr.message);
+    if (parseErr.statusCode) throw parseErr;
+    throw new ApiError(502, 'Cloth AI returned an invalid or unusable success response.');
   }
 
-  return [
-    {
-      localPath: imagePath,
-      url: formatUploadUrl(`/uploads/${fileName}`),
-      filename: fileName,
-      isFallback: true,
-    },
-  ];
+  throw new ApiError(502, 'Cloth AI returned no generated garment images.');
 };
 
 /**
@@ -380,12 +371,10 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
       customPrompt: options.customPrompt || options.custom_prompt || null,
       itemCountOverride: options.itemCountOverride ?? options.item_count_override ?? null,
     });
-    const primaryGarment = processedGarments[0] || {
-      localPath: file.path,
-      url: originalImageUrl,
-      filename: file.filename,
-      isFallback: true,
-    };
+    if (!processedGarments.length) {
+      throw new ApiError(502, 'Cloth AI returned no generated garment images.');
+    }
+    const primaryGarment = processedGarments[0];
 
     // 2. Analyze primary clean garment with Gemini Vision (Node.js)
     let aiAttributes = {};
