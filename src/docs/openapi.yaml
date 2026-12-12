@@ -1434,34 +1434,6 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/SuggestedOutfit"
-  "/outfit/generate":
-    post:
-      tags:
-        - "Smart & Collaborative Outfit Styling"
-      summary: Generate Smart AI Outfit Combinations (Alias)
-      security:
-        - BearerAuth: []
-      responses:
-        200:
-          description: Successful operation
-          content:
-            "application/json":
-              schema:
-                type: object
-                properties:
-                  statusCode:
-                    type: integer
-                    example: 200
-                  success:
-                    type: boolean
-                    example: true
-                  message:
-                    type: string
-                    example: Operation completed successfully
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/SuggestedOutfit"
   "/outfit/save":
     post:
       tags:
@@ -4110,6 +4082,59 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/CoinPackage"
+  "/coins/action-prices":
+    get:
+      tags:
+        - "Coins & Virtual Currency"
+      summary: Get coin prices for AI actions
+      responses:
+        200:
+          description: Current active AI action prices in coins
+          content:
+            "application/json":
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      suggestion:
+                        type: integer
+                        example: 1
+                      tryOnImage:
+                        type: integer
+                        example: 1
+  "/admin/subscription/coin-action-prices/{action}":
+    put:
+      tags:
+        - "Admin Subscription"
+      summary: Update the coin cost of an AI action
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: action
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [suggestion, tryOnImage]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              required: [coins]
+              properties:
+                coins:
+                  type: integer
+                  minimum: 0
+                  example: 1
+      responses:
+        "200":
+          description: AI action coin price updated
+        "400":
+          description: Unsupported action or invalid coin price
   "/coins/purchase/order":
     post:
       tags:
@@ -4976,9 +5001,7 @@ paths:
         "201":
           description: Combinations suggested and slot alternatives returned
         "400":
-          description: Validation error or missing profile avatar
-        "403":
-          description: Monthly aiOutfitSuggestions quota exceeded
+          description: Validation error, missing profile avatar, or insufficient coin balance
     get:
       tags:
         - "AI Outfit Suggestions"
@@ -5151,8 +5174,8 @@ paths:
       responses:
         "202":
           description: Virtual try-on job enqueued
-        "403":
-          description: Monthly virtualTryOn quota exceeded
+        "400":
+          description: Insufficient coin balance
         "409":
           description: Active try-on job already in progress
         "503":

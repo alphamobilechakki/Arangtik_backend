@@ -7,21 +7,18 @@ const {
   validateSuggestionIdParam,
 } = require('./aiSuggestion.validation');
 const { protect } = require('../../middlewares/auth.middleware');
-const { checkQuota } = require('../../middlewares/quota.middleware');
 
 router.use(protect);
 
 // Step 1: Suggest combinations from wardrobe + jewellery metadata
 router.post(
   '/',
-  checkQuota('aiOutfitSuggestions', { isMonthlyCredit: true }),
   validateCreateSuggestion,
   aiSuggestionController.createSuggestion
 );
 router.post(
   '/:id/refresh',
   validateSuggestionIdParam,
-  checkQuota('aiOutfitSuggestions', { isMonthlyCredit: true }),
   aiSuggestionController.refreshSuggestion
 );
 
@@ -36,7 +33,6 @@ router.patch(
 router.post(
   '/:id/generate',
   validateSuggestionIdParam,
-  checkQuota('virtualTryOn', { isMonthlyCredit: true }),
   validateSelectionFields,
   aiSuggestionController.generateLook
 );

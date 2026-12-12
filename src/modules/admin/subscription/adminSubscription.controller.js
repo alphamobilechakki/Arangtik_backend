@@ -1,8 +1,13 @@
 const asyncHandler = require('../../../utils/asyncHandler');
 const ApiResponse = require('../../../utils/apiResponse');
 const adminSubscriptionService = require('./adminSubscription.service');
+const coinService = require('../../subscription/coins/coin.service');
 
 class AdminSubscriptionController {
+  setCoinActionPrice = asyncHandler(async (req, res) => {
+    const price = await coinService.setActionPrice(req.params.action, req.body.coins);
+    return ApiResponse.success(res, price, 'AI coin price updated successfully');
+  });
   getAllPlans = asyncHandler(async (req, res) => {
     const plans = await adminSubscriptionService.getAllPlans(req.query);
     return ApiResponse.success(res, plans, 'Subscription plans retrieved successfully');

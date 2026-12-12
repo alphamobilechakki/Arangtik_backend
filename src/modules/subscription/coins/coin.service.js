@@ -2,12 +2,53 @@ const crypto = require('crypto');
 const CoinPackage = require('./coinPackage.model');
 const CoinPurchase = require('./coinPurchase.model');
 const CoinTransaction = require('./coinTransaction.model');
+const CoinActionPrice = require('./coinActionPrice.model');
+const { DEFAULT_ACTION_PRICES } = require('./coinActionPrice.constants');
 const User = require('../../auth/user.model');
 const ApiError = require('../../../utils/apiError');
 const { getRazorpayInstance } = require('../../../config/razorpay.config');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../../../config/env.config');
 
 class CoinService {
+  async getActionPrices() {
+    await Promise.all(Object.entries(DEFAULT_ACTION_PRICES).map(([action, coins]) => CoinActionPrice.updateOne(
+      { action },
+      { $setOnInsert: { action, coins, isActive: true } },
+      { upsert: true }
+    )));
+    const rows = await CoinActionPrice.find({ isActive: true }).select('action coins').lean();
+    return rows.reduce((prices, row) => ({ ...prices, [row.action]: row.coins }), {});
+  }
+
+  async setActionPrice(action, coins) {
+    if (DEFAULT_ACTION_PRICES[action] === undefined) throw new ApiError(400, 'Unsupported coin action');
+    const price = Number(coins);
+    if (!Number.isInteger(price) || price < 0) throw new ApiError(400, 'Coin price must be a non-negative integer');
+    return CoinActionPrice.findOneAndUpdate(
+      { action },
+      { $set: { coins: price, isActive: true } },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+  }
+
+  async chargeAction(userId, { action, referenceId = null, metadata = {} }) {
+    const defaultCoins = DEFAULT_ACTION_PRICES[action];
+    if (defaultCoins === undefined) throw new ApiError(400, 'Unsupported coin action');
+    const price = await CoinActionPrice.findOneAndUpdate(
+      { action },
+      { $setOnInsert: { action, coins: defaultCoins, isActive: true } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+    if (!price?.isActive) throw new ApiError(503, `Coin price for ${action} is not configured`);
+    if (price.coins === 0) return { debitedAmount: 0, remainingBalance: (await User.findById(userId).select('wallet'))?.wallet || 0 };
+    return this.debitCoins(userId, {
+      amount: price.coins,
+      reason: action === 'suggestion' ? 'AI outfit suggestion' : 'AI try-on image generation',
+      referenceId,
+      metadata: { ...metadata, action, configuredPrice: price.coins },
+    });
+  }
+
   /**
    * Get active coin packages for user display
    */
@@ -341,17 +382,44 @@ class CoinService {
   /**
    * Reusable function to credit coins to user's wallet (e.g. bonuses, refunds, rewards)
    */
-  async creditCoins(userId, { amount, reason, referenceId = null, metadata = {} }) {
+  async creditCoins(userId, { amount, reason, referenceId = null, metadata = {}, idempotencyKey = null }) {
     const creditAmount = parseInt(amount, 10);
     if (isNaN(creditAmount) || creditAmount <= 0) {
       throw new ApiError(400, 'Credit amount must be a positive integer');
     }
 
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { $inc: { wallet: creditAmount } },
-      { new: true }
-    );
+    if (idempotencyKey) {
+      const existing = await CoinTransaction.findOne({ idempotencyKey });
+      if (existing) {
+        const currentUser = await User.findById(userId).select('wallet');
+        return { success: true, alreadyProcessed: true, creditedAmount: 0, currentBalance: currentUser?.wallet || 0, transaction: existing };
+      }
+      let transaction;
+      try {
+        transaction = await CoinTransaction.create({
+          userId, type: 'credit', amount: creditAmount,
+          reason: (reason || 'Coins credited').trim(),
+          referenceId: referenceId ? String(referenceId) : null,
+          idempotencyKey,
+          status: 'success', metadata,
+        });
+      } catch (err) {
+        if (err.code !== 11000) throw err;
+        const existingTransaction = await CoinTransaction.findOne({ idempotencyKey });
+        const existingUser = await User.findById(userId).select('wallet');
+        return { success: true, alreadyProcessed: true, creditedAmount: 0, currentBalance: existingUser?.wallet || 0, transaction: existingTransaction };
+      }
+      const user = await User.findByIdAndUpdate(userId, { $inc: { wallet: creditAmount } }, { new: true });
+      if (!user) {
+        await CoinTransaction.deleteOne({ _id: transaction._id });
+        throw new ApiError(404, 'User not found');
+      }
+      transaction.metadata = { ...metadata, balanceAfter: user.wallet };
+      await transaction.save();
+      return { success: true, creditedAmount: creditAmount, currentBalance: user.wallet, transaction };
+    }
+
+    const user = await User.findByIdAndUpdate(userId, { $inc: { wallet: creditAmount } }, { new: true });
 
     if (!user) {
       throw new ApiError(404, 'User not found');

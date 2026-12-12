@@ -4,6 +4,7 @@ const WardrobeItem = require('../wardrobe/wardrobeItem.model');
 const Jewellery = require('../jewellery/item/jewellery.model');
 const Event = require('../event/event.model');
 const ApiError = require('../../utils/apiError');
+const coinService = require('../subscription/coins/coin.service');
 const { enqueueAiStylistJob } = require('../../queues/aiStylist/aiStylist.queue');
 
 const TOP_CATEGORIES = ['UPPER_WEAR', 'FULL_BODY', 'OUTERWEAR', 'ONE_PIECE'];
@@ -132,8 +133,22 @@ const generateLook = async (userId, payload) => {
     status: 'PENDING',
   });
 
+  let charge;
+  try {
+    charge = await coinService.chargeAction(userId, {
+      action: 'tryOnImage',
+      referenceId: String(aiLook._id),
+      metadata: { lookId: String(aiLook._id) },
+    });
+  } catch (err) {
+    await AiLook.deleteOne({ _id: aiLook._id });
+    throw err;
+  }
+
   // 7. Enqueue BullMQ job
-  const job = await enqueueAiStylistJob({
+  let job;
+  try {
+    job = await enqueueAiStylistJob({
     lookId: aiLook._id.toString(),
     userId: userId.toString(),
     avatarUrl,
@@ -145,7 +160,19 @@ const generateLook = async (userId, payload) => {
     quality,
     customPrompt: customPrompt || payload.custom_prompt,
     seed,
-  });
+    });
+  } catch (err) {
+    if (charge.debitedAmount) {
+      await coinService.creditCoins(userId, {
+        amount: charge.debitedAmount,
+        reason: 'Refund: try-on job could not be queued',
+        referenceId: String(aiLook._id),
+        metadata: { action: 'tryOnImage', lookId: String(aiLook._id), refund: true },
+      });
+    }
+    await AiLook.findByIdAndUpdate(aiLook._id, { $set: { status: 'FAILED' } });
+    throw err;
+  }
 
   aiLook.bullmqJobId = job.id ? String(job.id) : '';
   await aiLook.save();

@@ -12,6 +12,11 @@ class CoinController {
     return ApiResponse.success(res, packages, 'Active coin packages retrieved successfully');
   });
 
+  getActionPrices = asyncHandler(async (req, res) => {
+    const prices = await coinService.getActionPrices();
+    return ApiResponse.success(res, prices, 'AI coin prices retrieved successfully');
+  });
+
   /**
    * User Protected: Create Razorpay order for coin package
    * POST /api/coins/create-order

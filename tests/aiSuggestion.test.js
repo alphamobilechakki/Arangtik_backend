@@ -10,6 +10,21 @@ const { errorHandler } = require('../src/middlewares/error.middleware');
 const redisConfig = require('../src/config/redis.config');
 const { closeAllQueues } = require('../src/queues/core/base.queue');
 const aiSuggestionQueueModule = require('../src/queues/aiSuggestion/aiSuggestion.queue');
+const aiStylistQueueModule = require('../src/queues/aiStylist/aiStylist.queue');
+const coinService = require('../src/modules/subscription/coins/coin.service');
+const aiSuggestionPrompt = require('../src/modules/aiSuggestion/aiSuggestion.prompt');
+const originalGenerateSuggestedCombinations = aiSuggestionPrompt.generateSuggestedCombinations;
+
+// Prevent tests from calling the configured Gemini API key, even when .env is production-shaped.
+aiSuggestionPrompt.generateSuggestedCombinations = async () => [{
+  topWearId: top1Id,
+  bottomWearId: bottomId,
+  outerwearId: null,
+  jewelleryIds: [],
+  title: 'Test outfit',
+  styleNotes: 'Test styling notes',
+  matchScore: 90,
+}];
 
 const User = require('../src/modules/auth/user.model');
 const UserSubscription = require('../src/modules/subscription/userSubscription.model');
@@ -109,23 +124,37 @@ let redisOnline = true;
 let activeLookExists = false;
 let quotaExhausted = false;
 let hasAvatar = true;
+let coinBalance = 20;
+let queuedFailure = false;
+let stylistQueueFailure = false;
+let storedLook = null;
+let stylistQueuedPayload = null;
+const coinCharges = [];
+const coinRefunds = [];
 
 const originals = {
   subFindOne: UserSubscription.findOne,
   userFindById: User.findById,
   wardrobeFindOne: Wardrobe.findOne,
   itemFind: WardrobeItem.find,
+  itemFindOne: WardrobeItem.findOne,
   itemUpdateMany: WardrobeItem.updateMany,
   jewelleryFind: Jewellery.find,
   aiLookFindOne: AiLook.findOne,
+  aiLookCreate: AiLook.create,
+  aiLookFindByIdAndUpdate: AiLook.findByIdAndUpdate,
   sugCreate: AiSuggestion.create,
   sugFindById: AiSuggestion.findById,
+  sugFindByIdAndUpdate: AiSuggestion.findByIdAndUpdate,
   sugFindOne: AiSuggestion.findOne,
   sugFindOneAndUpdate: AiSuggestion.findOneAndUpdate,
   sugFind: AiSuggestion.find,
   sugCount: AiSuggestion.countDocuments,
   isRedisAvailable: redisConfig.isRedisAvailable,
   aiSuggestionQueueAdd: aiSuggestionQueueModule.aiSuggestionQueue.add,
+  aiStylistQueueAdd: aiStylistQueueModule.aiStylistQueue.add,
+  chargeAction: coinService.chargeAction,
+  creditCoins: coinService.creditCoins,
 };
 
 test.before(() => {
@@ -166,6 +195,22 @@ test.before(() => {
   Jewellery.find = () => makeQueryChain([mockJewellery]);
   AiLook.findOne = () =>
     makeQueryChain(activeLookExists ? { _id: new mongoose.Types.ObjectId() } : null);
+  WardrobeItem.findOne = (filter) => {
+    const item = String(filter?._id) === String(top1Id) ? mockTop1 : mockBottom;
+    return makeQueryChain(item);
+  };
+  AiLook.create = async (doc) => {
+    storedLook = {
+      _id: new mongoose.Types.ObjectId(),
+      ...doc,
+      async save() { return this; },
+    };
+    return storedLook;
+  };
+  AiLook.findByIdAndUpdate = async (_id, update) => {
+    if (storedLook && update?.$set) Object.assign(storedLook, update.$set);
+    return storedLook;
+  };
 
   const wrapDoc = (data) => ({
     ...data,
@@ -180,6 +225,10 @@ test.before(() => {
     return storedSuggestion;
   };
   AiSuggestion.findById = () => makeQueryChain(storedSuggestion);
+  AiSuggestion.findByIdAndUpdate = async (_id, update) => {
+    if (storedSuggestion && update?.$set) Object.assign(storedSuggestion, update.$set);
+    return storedSuggestion;
+  };
   AiSuggestion.findOne = (filter) => {
     if (filter?.status?.$in) return makeQueryChain(null);
     if (storedSuggestion && (!filter._id || String(filter._id) === String(storedSuggestion._id))) {
@@ -202,8 +251,29 @@ test.before(() => {
 
   redisConfig.isRedisAvailable = () => redisOnline;
   aiSuggestionQueueModule.aiSuggestionQueue.add = async (_name, data, opts) => {
+    if (queuedFailure) throw new Error('queue unavailable');
     enqueuedPayload = { data, opts };
     return { id: opts.jobId };
+  };
+  aiStylistQueueModule.aiStylistQueue.add = async (_name, data, opts) => {
+    if (stylistQueueFailure) throw new Error('stylist queue unavailable');
+    stylistQueuedPayload = { data, opts };
+    return { id: opts.jobId };
+  };
+  coinService.chargeAction = async (_userId, { action }) => {
+    if (quotaExhausted || coinBalance < 1) {
+      const error = new Error('Insufficient coin balance. Required: 1, Available: 0');
+      error.statusCode = 400;
+      throw error;
+    }
+    coinBalance -= 1;
+    coinCharges.push(action);
+    return { debitedAmount: 1, remainingBalance: coinBalance };
+  };
+  coinService.creditCoins = async (_userId, payload) => {
+    coinBalance += Number(payload.amount);
+    coinRefunds.push(payload);
+    return { success: true, currentBalance: coinBalance };
   };
 });
 
@@ -245,6 +315,8 @@ test('2. POST /api/ai-stylist/suggestions -> creates SUGGESTED combinations with
     'http://localhost:8083/uploads/avatars/user.png'
   );
   assert.ok(res.body.data.suggestion.combinations.length >= 1);
+  assert.equal(coinBalance, 19);
+  assert.equal(coinCharges.at(-1), 'suggestion');
   assert.equal(res.body.data.alternatives.UPPER_WEAR.length, 2);
   assert.equal(res.body.data.alternatives.JEWELLERY.length, 1);
 });
@@ -258,6 +330,7 @@ test('3. POST /api/ai-stylist/suggestions/:id/refresh -> shuffles combinations w
   assert.equal(res.status, 200);
   assert.equal(res.body.data.suggestion.status, 'SUGGESTED');
   assert.ok(res.body.data.suggestion.combinations.length >= 1);
+  assert.equal(coinCharges.at(-1), 'suggestion');
 });
 
 test('4. GET /api/ai-stylist/suggestions/:id/alternatives -> returns slot-filtered replacement items', async () => {
@@ -280,7 +353,7 @@ test('5. PATCH /api/ai-stylist/suggestions/:id -> swaps topWearId and jewelleryI
   assert.equal(String(res.body.data.jewelleryIds[0]), jewelleryId.toString());
 });
 
-test('6. POST /api/ai-stylist/suggestions/:id/generate -> enforces Redis (503), concurrency (409), quota (403), then enqueues (202)', async () => {
+test('6. POST /api/ai-stylist/suggestions/:id/generate -> enforces Redis (503), concurrency (409), balance (400), refunds enqueue failures, then enqueues (202)', async () => {
   redisOnline = false;
   const offlineRes = await request(testApp)
     .post(`/api/ai-stylist/suggestions/${suggestionId}/generate`)
@@ -302,17 +375,54 @@ test('6. POST /api/ai-stylist/suggestions/:id/generate -> enforces Redis (503), 
     .post(`/api/ai-stylist/suggestions/${suggestionId}/generate`)
     .set('Authorization', `Bearer ${token}`)
     .send({});
-  assert.equal(quotaRes.status, 403);
+  assert.equal(quotaRes.status, 400);
   quotaExhausted = false;
+
+  queuedFailure = true;
+  const failedQueueBalance = coinBalance;
+  const failedQueueRes = await request(testApp)
+    .post(`/api/ai-stylist/suggestions/${suggestionId}/generate`)
+    .set('Authorization', `Bearer ${token}`)
+    .send({});
+  assert.equal(failedQueueRes.status, 503);
+  assert.equal(coinBalance, failedQueueBalance);
+  assert.equal(coinRefunds.at(-1).metadata.refund, true);
+  queuedFailure = false;
 
   const genRes = await request(testApp)
     .post(`/api/ai-stylist/suggestions/${suggestionId}/generate`)
     .set('Authorization', `Bearer ${token}`)
     .send({});
   assert.equal(genRes.status, 202);
+  assert.equal(coinCharges.at(-1), 'tryOnImage');
   assert.equal(genRes.body.data.status, 'PENDING');
   assert.equal(enqueuedPayload.data.avatarUrl, 'http://localhost:8083/uploads/avatars/user.png');
   assert.equal(enqueuedPayload.data.garmentUrls.length, 3);
+});
+
+test('6b. POST /api/ai-stylist/generate -> charges try-on coins and refunds queue failures', async () => {
+  const beforeSuccess = coinBalance;
+  const response = await request(testApp)
+    .post('/api/ai-stylist/generate')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ topWearId: top1Id.toString(), bottomWearId: bottomId.toString() });
+
+  assert.equal(response.status, 202);
+  assert.equal(coinBalance, beforeSuccess - 1);
+  assert.equal(coinCharges.at(-1), 'tryOnImage');
+  assert.equal(stylistQueuedPayload.data.garmentUrls.length, 2);
+
+  const beforeFailure = coinBalance;
+  stylistQueueFailure = true;
+  const failed = await request(testApp)
+    .post('/api/ai-stylist/generate')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ topWearId: top1Id.toString(), bottomWearId: bottomId.toString() });
+  stylistQueueFailure = false;
+
+  assert.equal(failed.status, 500);
+  assert.equal(coinBalance, beforeFailure);
+  assert.equal(coinRefunds.at(-1).metadata.refund, true);
 });
 
 test('7. POST /:id/wear & PATCH /:id/favorite -> updates wearCount and favorite status', async () => {
@@ -354,17 +464,25 @@ test.after(async () => {
   User.findById = originals.userFindById;
   Wardrobe.findOne = originals.wardrobeFindOne;
   WardrobeItem.find = originals.itemFind;
+  WardrobeItem.findOne = originals.itemFindOne;
   WardrobeItem.updateMany = originals.itemUpdateMany;
   Jewellery.find = originals.jewelleryFind;
   AiLook.findOne = originals.aiLookFindOne;
+  AiLook.create = originals.aiLookCreate;
+  AiLook.findByIdAndUpdate = originals.aiLookFindByIdAndUpdate;
   AiSuggestion.create = originals.sugCreate;
   AiSuggestion.findById = originals.sugFindById;
+  AiSuggestion.findByIdAndUpdate = originals.sugFindByIdAndUpdate;
   AiSuggestion.findOne = originals.sugFindOne;
   AiSuggestion.findOneAndUpdate = originals.sugFindOneAndUpdate;
   AiSuggestion.find = originals.sugFind;
   AiSuggestion.countDocuments = originals.sugCount;
   redisConfig.isRedisAvailable = originals.isRedisAvailable;
   aiSuggestionQueueModule.aiSuggestionQueue.add = originals.aiSuggestionQueueAdd;
+  aiStylistQueueModule.aiStylistQueue.add = originals.aiStylistQueueAdd;
+  coinService.chargeAction = originals.chargeAction;
+  coinService.creditCoins = originals.creditCoins;
+  aiSuggestionPrompt.generateSuggestedCombinations = originalGenerateSuggestedCombinations;
   await closeAllQueues();
   await redisConfig.closeRedisConnection();
 });

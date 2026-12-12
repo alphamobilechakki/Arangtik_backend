@@ -2,8 +2,21 @@ const crypto = require('crypto');
 const SubscriptionPlan = require('./plan.model');
 const UserSubscription = require('./userSubscription.model');
 const ApiError = require('../../utils/apiError');
+const coinService = require('./coins/coin.service');
 const { getRazorpayInstance } = require('../../config/razorpay.config');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../../config/env.config');
+
+const grantSubscriptionCoins = async (subscription) => {
+  const coins = Number(subscription.limitsSnapshot?.coins ?? subscription.planSnapshot?.limits?.coins ?? 0);
+  if (coins <= 0) return null;
+  return coinService.creditCoins(subscription.userId, {
+    amount: coins,
+    reason: `Plan coins: ${subscription.planName}`,
+    referenceId: `subscription:${subscription._id}`,
+    idempotencyKey: `subscription-coins:${subscription._id}`,
+    metadata: { subscriptionId: String(subscription._id), planCode: subscription.planCode },
+  });
+};
 
 const buildPlanSnapshot = (plan) => ({
   code: plan.code,
@@ -155,6 +168,12 @@ class SubscriptionService {
       throw new ApiError(404, 'No pending subscription found for this order');
     }
 
+    if (userSub.status === 'active') {
+      await grantSubscriptionCoins(userSub);
+      return { success: true, alreadyProcessed: true, subscription: userSub };
+    }
+    if (userSub.status !== 'pending') throw new ApiError(409, 'Subscription order is no longer pending');
+
     const plan = await SubscriptionPlan.findById(userSub.planId);
     if (!plan) {
       throw new ApiError(404, 'Associated plan could not be found');
@@ -181,14 +200,14 @@ class SubscriptionService {
     userSub.limitsSnapshot = userSub.planSnapshot.limits;
 
     userSub.monthlyUsage = {
-      aiOutfitSuggestions: 0,
-      virtualTryOn: 0,
       laundryOrders: 0,
       cycleStartAt: now,
       cycleEndAt,
     };
 
     await userSub.save();
+
+    await grantSubscriptionCoins(userSub);
 
     return {
       success: true,
@@ -219,8 +238,6 @@ class SubscriptionService {
       const nextCycleEnd = new Date(now);
       nextCycleEnd.setDate(nextCycleEnd.getDate() + 30);
       sub.monthlyUsage = {
-        aiOutfitSuggestions: 0,
-        virtualTryOn: 0,
         laundryOrders: 0,
         cycleStartAt: now,
         cycleEndAt: nextCycleEnd,
@@ -258,7 +275,9 @@ class SubscriptionService {
 
       if (orderId && paymentId) {
         const sub = await UserSubscription.findOne({ razorpayOrderId: orderId });
-        if (sub && sub.status === 'pending') {
+        if (sub && sub.status === 'active') {
+          await grantSubscriptionCoins(sub);
+        } else if (sub && sub.status === 'pending') {
           const plan = await SubscriptionPlan.findById(sub.planId);
           if (plan) {
             const now = new Date();
@@ -272,6 +291,7 @@ class SubscriptionService {
             sub.planSnapshot = buildPlanSnapshot(plan);
             sub.limitsSnapshot = sub.planSnapshot.limits;
             await sub.save();
+            await grantSubscriptionCoins(sub);
           }
         }
       }

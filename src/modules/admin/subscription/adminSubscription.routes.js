@@ -9,6 +9,7 @@ router.use(protectAdmin);
 
 // Coins purchases & transaction logs (Aggregation pipeline)
 router.use('/coins', adminCoinRoutes);
+router.put('/coin-action-prices/:action', adminSubscriptionController.setCoinActionPrice);
 
 // Analytics & Stats
 router.get('/stats', adminSubscriptionController.getSubscriptionStats);

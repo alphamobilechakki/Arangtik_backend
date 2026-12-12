@@ -6,6 +6,7 @@ const Wardrobe = require('../wardrobe/wardrobe.model');
 const WardrobeItem = require('../wardrobe/wardrobeItem.model');
 const Jewellery = require('../jewellery/item/jewellery.model');
 const ApiError = require('../../utils/apiError');
+const coinService = require('../subscription/coins/coin.service');
 const redisConfig = require('../../config/redis.config');
 const { enqueueAiSuggestionJob } = require('../../queues/aiSuggestion/aiSuggestion.queue');
 const {
@@ -147,17 +148,25 @@ const suggestCombinations = async (userId, payload = {}) => {
     throw new ApiError(400, 'Your selected wardrobe has no active items');
   }
 
-  const combinations = await generateSuggestedCombinations({
-    items,
-    jewelleryItems,
-    eventType: String(eventType || '').trim().toUpperCase(),
-    season: String(season || '').trim().toUpperCase(),
-    timeOfDay: String(timeOfDay || '').trim().toUpperCase(),
-    customPrompt: String(customPrompt || '').trim(),
-    userGender,
-  });
+  const charge = await coinService.chargeAction(userId, { action: 'suggestion' });
+  let combinations;
+  try {
+    combinations = await generateSuggestedCombinations({
+      items,
+      jewelleryItems,
+      eventType: String(eventType || '').trim().toUpperCase(),
+      season: String(season || '').trim().toUpperCase(),
+      timeOfDay: String(timeOfDay || '').trim().toUpperCase(),
+      customPrompt: String(customPrompt || '').trim(),
+      userGender,
+    });
+  } catch (err) {
+    if (charge.debitedAmount) await coinService.creditCoins(userId, { amount: charge.debitedAmount, reason: 'Refund: suggestion generation failed', metadata: { action: 'suggestion', refund: true } });
+    throw err;
+  }
 
   if (combinations.length === 0) {
+    if (charge.debitedAmount) await coinService.creditCoins(userId, { amount: charge.debitedAmount, reason: 'Refund: no suggestion was generated', metadata: { action: 'suggestion', refund: true } });
     throw new ApiError(
       400,
       'Could not form a complete outfit from this wardrobe. Please add at least a Top & Bottom or a One-Piece item.'
@@ -165,7 +174,9 @@ const suggestCombinations = async (userId, payload = {}) => {
   }
 
   const primary = combinations[0];
-  const suggestion = await AiSuggestion.create({
+  let suggestion;
+  try {
+    suggestion = await AiSuggestion.create({
     userId,
     wardrobeId: wardrobe._id,
     eventType: String(eventType || '').trim().toUpperCase(),
@@ -184,7 +195,17 @@ const suggestCombinations = async (userId, payload = {}) => {
     matchScore: primary.matchScore,
     status: 'SUGGESTED',
     expiresAt: new Date(Date.now() + DRAFT_TTL_MS),
-  });
+    });
+  } catch (err) {
+    if (charge.debitedAmount) {
+      await coinService.creditCoins(userId, {
+        amount: charge.debitedAmount,
+        reason: 'Refund: suggestion could not be saved',
+        metadata: { action: 'suggestion', refund: true },
+      });
+    }
+    throw err;
+  }
 
   const populated = await populateSuggestionById(suggestion._id);
   const alternatives = buildSlotAlternatives(items, jewelleryItems);
@@ -215,19 +236,9 @@ const refreshCombinations = async (userId, suggestionId) => {
 
   const excludeCombinationKeys = (suggestion.combinations || []).map(buildCombinationKey);
 
-  let combinations = await generateSuggestedCombinations({
-    items,
-    jewelleryItems,
-    eventType: suggestion.eventType,
-    season: suggestion.season,
-    timeOfDay: suggestion.timeOfDay,
-    customPrompt: suggestion.customPrompt,
-    userGender,
-    excludeCombinationKeys,
-  });
-
-  // If wardrobe is small and all combos were excluded, allow fresh generation without exclusions
-  if (combinations.length === 0) {
+  const charge = await coinService.chargeAction(userId, { action: 'suggestion', referenceId: String(suggestion._id), metadata: { refresh: true } });
+  let combinations;
+  try {
     combinations = await generateSuggestedCombinations({
       items,
       jewelleryItems,
@@ -236,10 +247,33 @@ const refreshCombinations = async (userId, suggestionId) => {
       timeOfDay: suggestion.timeOfDay,
       customPrompt: suggestion.customPrompt,
       userGender,
+      excludeCombinationKeys,
     });
+  } catch (err) {
+    if (charge.debitedAmount) await coinService.creditCoins(userId, { amount: charge.debitedAmount, reason: 'Refund: suggestion refresh failed', referenceId: String(suggestion._id), metadata: { action: 'suggestion', refresh: true, refund: true } });
+    throw err;
+  }
+
+  // If wardrobe is small and all combos were excluded, allow fresh generation without exclusions
+  if (combinations.length === 0) {
+    try {
+      combinations = await generateSuggestedCombinations({
+      items,
+      jewelleryItems,
+      eventType: suggestion.eventType,
+      season: suggestion.season,
+      timeOfDay: suggestion.timeOfDay,
+      customPrompt: suggestion.customPrompt,
+      userGender,
+      });
+    } catch (err) {
+      if (charge.debitedAmount) await coinService.creditCoins(userId, { amount: charge.debitedAmount, reason: 'Refund: suggestion refresh failed', referenceId: String(suggestion._id), metadata: { action: 'suggestion', refresh: true, refund: true } });
+      throw err;
+    }
   }
 
   if (combinations.length === 0) {
+    if (charge.debitedAmount) await coinService.creditCoins(userId, { amount: charge.debitedAmount, reason: 'Refund: no refreshed suggestion was generated', referenceId: String(suggestion._id), metadata: { action: 'suggestion', refresh: true, refund: true } });
     throw new ApiError(400, 'No valid outfit combinations could be generated from this wardrobe');
   }
 
@@ -256,7 +290,19 @@ const refreshCombinations = async (userId, suggestionId) => {
   suggestion.status = 'SUGGESTED';
   suggestion.errorMessage = '';
   suggestion.expiresAt = new Date(Date.now() + DRAFT_TTL_MS);
-  await suggestion.save();
+  try {
+    await suggestion.save();
+  } catch (err) {
+    if (charge.debitedAmount) {
+      await coinService.creditCoins(userId, {
+        amount: charge.debitedAmount,
+        reason: 'Refund: suggestion refresh could not be saved',
+        referenceId: String(suggestion._id),
+        metadata: { action: 'suggestion', refresh: true, refund: true },
+      });
+    }
+    throw err;
+  }
 
   const populated = await populateSuggestionById(suggestion._id);
   const alternatives = buildSlotAlternatives(items, jewelleryItems);
@@ -466,6 +512,7 @@ const generateSuggestionLook = async (userId, suggestionId, payload = {}) => {
 
   const { avatarUrl } = await resolveProfileAvatar(userId);
   const { selectionFields, garmentUrls } = await resolveUpdatedSelection(userId, existing, payload);
+  const previousStatus = existing.status;
 
   // Atomic state transition prevents double-tap race conditions and removes draft TTL
   const locked = await AiSuggestion.findOneAndUpdate(
@@ -491,10 +538,23 @@ const generateSuggestionLook = async (userId, suggestionId, payload = {}) => {
     throw new ApiError(409, 'Suggestion is already being processed');
   }
 
+  let charge;
+  try {
+    charge = await coinService.chargeAction(userId, {
+      action: 'tryOnImage',
+      referenceId: String(locked._id),
+      metadata: { suggestionId: String(locked._id) },
+    });
+  } catch (err) {
+    await AiSuggestion.findByIdAndUpdate(locked._id, { $set: { status: previousStatus } });
+    throw err;
+  }
+
   const occasion = mapEventToPythonOccasion(locked.eventType);
 
+  let job;
   try {
-    const job = await enqueueAiSuggestionJob({
+    job = await enqueueAiSuggestionJob({
       suggestionId: locked._id.toString(),
       userId: userId.toString(),
       avatarUrl: locked.avatarUrl,
@@ -503,19 +563,25 @@ const generateSuggestionLook = async (userId, suggestionId, payload = {}) => {
       maxCombinations: 1,
     });
 
-    locked.bullmqJobId = job.id ? String(job.id) : '';
-    await locked.save();
-
-    return {
-      suggestionId: locked._id,
-      status: locked.status,
-    };
   } catch (err) {
+    if (charge?.debitedAmount) {
+      await coinService.creditCoins(userId, {
+        amount: charge.debitedAmount,
+        reason: 'Refund: try-on job could not be queued',
+        referenceId: String(locked._id),
+        metadata: { action: 'tryOnImage', suggestionId: String(locked._id), refund: true },
+      });
+    }
     await AiSuggestion.findByIdAndUpdate(locked._id, {
       $set: { status: 'FAILED', errorMessage: err.message || 'Failed to enqueue try-on job' },
     });
     throw new ApiError(503, 'Failed to enqueue image generation job. Please try again.');
   }
+
+  locked.bullmqJobId = job.id ? String(job.id) : '';
+  await locked.save();
+
+  return { suggestionId: locked._id, status: locked.status };
 };
 
 /**

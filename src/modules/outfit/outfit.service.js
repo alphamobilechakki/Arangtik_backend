@@ -8,6 +8,7 @@ const notificationService = require('../notification/notification.service');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { GEMINI_API_KEY } = require('../../config/env.config');
 const ApiError = require('../../utils/apiError');
+const coinService = require('../subscription/coins/coin.service');
 const { colord, extend: extendColord } = require('colord');
 const namesPlugin = require('colord/plugins/names');
 const a11yPlugin = require('colord/plugins/a11y');
@@ -733,6 +734,7 @@ const suggestOutfits = async (userId, options = {}) => {
   if (slots.bottoms.length === 0 && slots.one_piece.length === 0) globalMissingSlots.push('bottoms');
 
   // STEP 4: PRIMARY ENGINE — Gemini AI Fashion Stylist
+  const charge = await coinService.chargeAction(userId, { action: 'suggestion' });
   if (GEMINI_API_KEY) {
     try {
       const aiOutfits = await generateOutfitsWithGemini(stylingItems, occasion, season, limit, globalMissingSlots, userGender);
@@ -820,6 +822,7 @@ const suggestOutfits = async (userId, options = {}) => {
   }
 
   if (combinations.length === 0) {
+    if (charge.debitedAmount) await coinService.creditCoins(userId, { amount: charge.debitedAmount, reason: 'Refund: no outfit suggestion was generated', metadata: { action: 'suggestion', refund: true } });
     return {
       success: true,
       count: 0,

@@ -4,7 +4,6 @@ const Wardrobe = require('../modules/wardrobe/wardrobe.model');
 const WardrobeItem = require('../modules/wardrobe/wardrobeItem.model');
 const JewelleryBox = require('../modules/jewellery/box/jewelleryBox.model');
 const Jewellery = require('../modules/jewellery/item/jewellery.model');
-const Outfit = require('../modules/outfit/outfit.model');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
 
@@ -14,17 +13,13 @@ const asyncHandler = require('../utils/asyncHandler');
 const FREE_TIER_LIMITS = {
   wardrobes: 1,
   clothingItems: 10,
-  aiOutfitSuggestions: 2,
-  virtualTryOn: 1,
   laundryOrders: 1,
-  favouriteOutfits: 3,
 };
 
 /**
  * Factory middleware to enforce subscription plan limits and feature flags
- * @param {'wardrobes'|'clothingItems'|'aiOutfitSuggestions'|'virtualTryOn'|'laundryOrders'|'favouriteOutfits'} quotaKey
+ * @param {'wardrobes'|'clothingItems'|'laundryOrders'|'jewelleryCollections'|'jewelleryItems'} quotaKey
  * @param {Object} [options]
- * @param {boolean} [options.isMonthlyCredit=false] True if the quota is a monthly rolling credit that increments on success
  * @param {string} [options.featureFlag] Optional boolean feature flag required for this action
  */
 const checkQuota = (quotaKey, options = {}) => {
@@ -58,8 +53,6 @@ const checkQuota = (quotaKey, options = {}) => {
       const nextCycleEnd = new Date(now);
       nextCycleEnd.setDate(nextCycleEnd.getDate() + 30);
       subscription.monthlyUsage = {
-        aiOutfitSuggestions: 0,
-        virtualTryOn: 0,
         laundryOrders: 0,
         cycleStartAt: now,
         cycleEndAt: nextCycleEnd,
@@ -81,10 +74,8 @@ const checkQuota = (quotaKey, options = {}) => {
     // 3. Check limit for the specified quotaKey
     const limit = effectiveLimits[quotaKey] !== undefined ? effectiveLimits[quotaKey] : 0;
 
-    // 3A. Monthly credit usage checks (AI suggestions, virtual try-on, laundry orders)
-    const isMonthly =
-      options.isMonthlyCredit ||
-      ['aiOutfitSuggestions', 'virtualTryOn', 'laundryOrders'].includes(quotaKey);
+    // Laundry orders remain a monthly usage quota; AI usage is billed through the coin wallet.
+    const isMonthly = quotaKey === 'laundryOrders';
 
     if (isMonthly) {
       const currentUsed = subscription?.monthlyUsage?.[quotaKey] || 0;
@@ -121,8 +112,6 @@ const checkQuota = (quotaKey, options = {}) => {
       currentCount = await Wardrobe.countDocuments({ userId, isDeleted: { $ne: true } });
     } else if (quotaKey === 'clothingItems') {
       currentCount = await WardrobeItem.countDocuments({ userId, status: 'ACTIVE' });
-    } else if (quotaKey === 'favouriteOutfits') {
-      currentCount = await Outfit.countDocuments({ userId, isFavorite: true });
     } else if (quotaKey === 'jewelleryCollections') {
       currentCount = await JewelleryBox.countDocuments({ userId });
     } else if (quotaKey === 'jewelleryItems') {

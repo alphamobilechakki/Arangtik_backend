@@ -38,6 +38,8 @@ const coinTransactionSchema = new mongoose.Schema(
       index: true,
     },
 
+    idempotencyKey: { type: String, trim: true, default: undefined, unique: true, sparse: true },
+
     status: {
       type: String,
       enum: ['pending', 'success', 'failed'],

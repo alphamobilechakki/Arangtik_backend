@@ -20,16 +20,6 @@ const PlanSnapshotSchema = new mongoose.Schema(
 
 const MonthlyUsageSchema = new mongoose.Schema(
   {
-    aiOutfitSuggestions: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    virtualTryOn: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
     laundryOrders: {
       type: Number,
       default: 0,

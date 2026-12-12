@@ -6954,7 +6954,7 @@ Authorization: Bearer <JWT_ACCESS_TOKEN>
 ### 18.1. Smart Outfit Suggestions
 Generates occasion-tailored, color-harmonious outfit combinations strictly using available, active clothes from the user's or selected wardrobes.
 
-- **Method / Path:** `POST /api/outfit/suggest` *(or `/api/outfit/generate`)*
+- **Method / Path:** `POST /api/outfit/suggest`
 - **Authentication:** Protected (`Bearer <JWT>`)
 - **Quota Check:** `aiOutfitSuggestions`
 - **Request Body:**

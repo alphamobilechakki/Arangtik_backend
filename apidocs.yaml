@@ -1498,34 +1498,6 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/SuggestedOutfit"
-  "/outfit/generate":
-    post:
-      tags:
-        - "Smart & Collaborative Outfit Styling"
-      summary: Generate Smart AI Outfit Combinations (Alias)
-      security:
-        - BearerAuth: []
-      responses:
-        200:
-          description: Successful operation
-          content:
-            "application/json":
-              schema:
-                type: object
-                properties:
-                  statusCode:
-                    type: integer
-                    example: 200
-                  success:
-                    type: boolean
-                    example: true
-                  message:
-                    type: string
-                    example: Operation completed successfully
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/SuggestedOutfit"
   "/outfit/save":
     post:
       tags:

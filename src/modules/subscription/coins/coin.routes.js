@@ -5,6 +5,7 @@ const { protect } = require('../../../middlewares/auth.middleware');
 
 // Public route to view active coin packages
 router.get('/packages', coinController.getPackages);
+router.get('/action-prices', coinController.getActionPrices);
 
 // Public route for Razorpay webhook callbacks
 router.post('/webhook', coinController.handleWebhook);
