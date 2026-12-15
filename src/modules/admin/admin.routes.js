@@ -18,6 +18,7 @@ const terminalRoutes = require('./terminal/terminal.routes');
 const jewelleryCategoryRoutes = require('../jewellery/category/jewelleryCategory.routes');
 const adminJewelleryRoutes = require('./jewellery/adminJewellery.routes');
 const adminEventRoutes = require('./event/adminEvent.routes');
+const adminPromptRoutes = require('./prompt/adminPrompt.routes');
 
 // ── Vendor & Order Management ──────────────────────────────
 const adminVendorRoutes = require('./vendor/adminVendor.routes');
@@ -45,6 +46,7 @@ router.use('/terminal', terminalRoutes);
 router.use('/jewellery-categories', jewelleryCategoryRoutes);
 router.use('/jewellery', adminJewelleryRoutes);
 router.use('/events', adminEventRoutes);
+router.use('/prompt', adminPromptRoutes);
 router.use('/event-types', adminEventRoutes.eventTypeRouter);
 
 // ── Business Management Routes ──────────────────────────────
