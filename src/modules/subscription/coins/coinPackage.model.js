@@ -1,5 +1,14 @@
 const mongoose = require('mongoose');
 
+const PlatformProductSchema = new mongoose.Schema(
+  {
+    price: { type: Number, min: 0 },
+    currency: { type: String, trim: true, uppercase: true, default: 'INR' },
+    productId: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const coinPackageSchema = new mongoose.Schema(
   {
     name: {
@@ -20,16 +29,9 @@ const coinPackageSchema = new mongoose.Schema(
       min: [0, 'Bonus coins cannot be negative'],
     },
 
-    price: {
-      type: Number,
-      required: [true, 'Price is required'],
-      min: [0.01, 'Price must be greater than zero'],
-    },
-
-    currency: {
-      type: String,
-      default: 'INR',
-      trim: true,
+    platforms: {
+      android: { type: PlatformProductSchema, default: () => ({}) },
+      ios: { type: PlatformProductSchema, default: () => ({}) },
     },
 
     description: {

@@ -99,6 +99,23 @@ module.exports = {
   RAZORPAY_KEY_SECRET: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
   RAZORPAY_WEBHOOK_SECRET: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
 
+  // Apple App Store Server API / StoreKit verification
+  APPLE_BUNDLE_ID: (process.env.APPLE_BUNDLE_ID || '').trim(),
+  APPLE_APP_ID: parseInt(process.env.APPLE_APP_ID, 10) || 0,
+  APPLE_IAP_ENABLED: process.env.APPLE_IAP_ENABLED === 'true',
+  APPLE_IAP_KEY_ID: (process.env.APPLE_IAP_KEY_ID || '').trim(),
+  APPLE_IAP_ISSUER_ID: (process.env.APPLE_IAP_ISSUER_ID || '').trim(),
+  APPLE_IAP_PRIVATE_KEY: (process.env.APPLE_IAP_PRIVATE_KEY || '').replace(/\\n/g, '\n').trim(),
+
+  // Google Play Developer API and RTDN
+  GOOGLE_PLAY_PACKAGE_NAME: (process.env.GOOGLE_PLAY_PACKAGE_NAME || '').trim(),
+  GOOGLE_PLAY_BILLING_ENABLED: process.env.GOOGLE_PLAY_BILLING_ENABLED === 'true',
+  GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64: (process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64 || '').trim(),
+  GOOGLE_PLAY_ACCOUNT_ID_SECRET: (process.env.GOOGLE_PLAY_ACCOUNT_ID_SECRET || '').trim(),
+  GOOGLE_PLAY_RTDN_AUDIENCE: (process.env.GOOGLE_PLAY_RTDN_AUDIENCE || '').trim(),
+  GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: (process.env.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL || '').trim(),
+  PURCHASE_PROOF_ENCRYPTION_KEY: (process.env.PURCHASE_PROOF_ENCRYPTION_KEY || '').trim(),
+
   // Redis & BullMQ Job Queue Configuration
   REDIS_URL: process.env.REDIS_URL || '',
   REDIS_HOST: process.env.REDIS_HOST || '127.0.0.1',

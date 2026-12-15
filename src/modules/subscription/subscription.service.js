@@ -5,6 +5,10 @@ const ApiError = require('../../utils/apiError');
 const coinService = require('./coins/coin.service');
 const { getRazorpayInstance } = require('../../config/razorpay.config');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../../config/env.config');
+const purchaseService = require('./purchase/purchase.service');
+const { normalizePlatform, selectPlanPlatform } = require('./catalog/platformCatalog');
+
+const getRazorpayEnvironment = () => (RAZORPAY_KEY_ID.startsWith('rzp_live_') ? 'production' : 'test');
 
 const grantSubscriptionCoins = async (subscription) => {
   const coins = Number(subscription.limitsSnapshot?.coins ?? subscription.planSnapshot?.limits?.coins ?? 0);
@@ -33,15 +37,17 @@ class SubscriptionService {
   /**
    * Get active subscription plans for user/public display
    */
-  async getPublicPlans() {
+  async getPublicPlans(requestedPlatform) {
+    const platform = normalizePlatform(requestedPlatform);
     const plans = await SubscriptionPlan.find({ isActive: true }).sort({ displayOrder: 1 });
-    return plans;
+    if (!platform) return plans;
+    return plans.map((plan) => selectPlanPlatform(plan, platform)).filter(Boolean);
   }
 
   /**
    * Create Razorpay order for purchasing a plan
    */
-  async createSubscriptionOrder(userId, { planCode, planId, durationMonths, includesJewellery = false }) {
+  async createSubscriptionOrder(userId, { planCode, planId, durationMonths, includesJewellery = false, platform }) {
     if ((!planCode && !planId) || !durationMonths) {
       throw new ApiError(400, 'Plan code (or planId) and duration (in months) are required');
     }
@@ -71,7 +77,10 @@ class SubscriptionService {
       throw new ApiError(400, `Pricing tier for ${duration} months not configured for ${plan.name} plan`);
     }
 
-    const priceInRupees = tier.price;
+    const normalizedPlatform = normalizePlatform(platform);
+    const priceInRupees = normalizedPlatform
+      ? tier.platforms?.[normalizedPlatform]?.price
+      : (tier.price ?? tier.platforms?.android?.price ?? tier.platforms?.ios?.price);
     if (priceInRupees === undefined || priceInRupees === null || priceInRupees <= 0) {
       throw new ApiError(400, 'Invalid price configured for selected tier');
     }
@@ -106,24 +115,41 @@ class SubscriptionService {
       throw new ApiError(500, `Payment gateway error: ${rzpDescription}`);
     }
 
-    // Create or update pending subscription record
-    await UserSubscription.findOneAndUpdate(
-      { userId, status: 'pending' },
-      {
-        userId,
-        planId: plan._id,
+    // Keep each order attached to its own pending entitlement record.
+    const subscription = await UserSubscription.create({
+      userId,
+      planId: plan._id,
+      planCode: plan.code,
+      planName: plan.name,
+      planSnapshot: buildPlanSnapshot(plan),
+      durationMonths: duration,
+      includesJewellery: Boolean(includesJewellery),
+      status: 'pending',
+      razorpayOrderId: order.id,
+      amountPaid: priceInRupees,
+      currency: 'INR',
+    });
+
+    await purchaseService.createPending({
+      userId,
+      productType: 'subscription',
+      productRef: plan._id,
+      productSnapshot: {
         planCode: plan.code,
         planName: plan.name,
-        planSnapshot: buildPlanSnapshot(plan),
         durationMonths: duration,
-        includesJewellery: Boolean(includesJewellery),
-        status: 'pending',
-        razorpayOrderId: order.id,
-        amountPaid: priceInRupees,
-        currency: 'INR',
+        limits: plan.limits?.toObject?.() || plan.limits,
+        planSnapshot: buildPlanSnapshot(plan),
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+      provider: 'razorpay',
+      platform: 'web',
+      providerProductId: `${plan.code}_${duration}m`,
+      providerOrderId: order.id,
+      environment: getRazorpayEnvironment(),
+      amountPaid: priceInRupees,
+      currency: 'INR',
+      linkedSubscriptionId: subscription._id,
+    });
 
     return {
       orderId: order.id,
@@ -158,6 +184,38 @@ class SubscriptionService {
       throw new ApiError(400, 'Invalid payment signature. Verification failed');
     }
 
+    const digitalPurchase = await purchaseService.getByOrder(
+      'razorpay', getRazorpayEnvironment(), razorpayOrderId, userId
+    );
+    if (digitalPurchase) {
+      await purchaseService.markVerified(digitalPurchase._id, {
+        providerTransactionId: razorpayPaymentId,
+        purchasedAt: new Date(),
+      });
+      const result = await purchaseService.fulfillOnce(digitalPurchase._id, async (purchase) => {
+        const userSub = await UserSubscription.findOne({
+          _id: purchase.linkedSubscriptionId,
+          userId: purchase.userId,
+          razorpayOrderId: purchase.providerOrderId,
+        });
+        if (!userSub) throw new ApiError(404, 'Purchase subscription record was not found');
+        if (userSub.status === 'active') {
+          await grantSubscriptionCoins(userSub);
+          return userSub;
+        }
+        if (userSub.status !== 'pending') throw new ApiError(409, 'Subscription order is no longer pending');
+        userSub.razorpayPaymentId = razorpayPaymentId;
+        userSub.razorpaySignature = razorpaySignature;
+        return this.activateSubscription(userSub);
+      });
+      return {
+        success: true,
+        alreadyProcessed: result.alreadyProcessed,
+        processing: result.inProgress || false,
+        subscription: result.fulfillmentResult || await UserSubscription.findById(digitalPurchase.linkedSubscriptionId),
+      };
+    }
+
     // Locate the pending subscription record
     const userSub = await UserSubscription.findOne({
       userId,
@@ -174,45 +232,53 @@ class SubscriptionService {
     }
     if (userSub.status !== 'pending') throw new ApiError(409, 'Subscription order is no longer pending');
 
-    const plan = await SubscriptionPlan.findById(userSub.planId);
-    if (!plan) {
-      throw new ApiError(404, 'Associated plan could not be found');
-    }
-
-    const now = new Date();
-    // Expiration = now + (durationMonths * 30 days) or calendar months
-    const expiresAt = new Date(now);
-    expiresAt.setMonth(expiresAt.getMonth() + userSub.durationMonths);
-
-    // End cycle for monthly rolling quotas
-    const cycleEndAt = new Date(now);
-    cycleEndAt.setDate(cycleEndAt.getDate() + 30);
-
-    // Update subscription to ACTIVE with snapshots
-    userSub.status = 'active';
     userSub.razorpayPaymentId = razorpayPaymentId;
     userSub.razorpaySignature = razorpaySignature;
-    userSub.startedAt = now;
-    userSub.expiresAt = expiresAt;
-
-    // Snapshot the selected plan so later admin edits don't alter this purchase.
-    userSub.planSnapshot = buildPlanSnapshot(plan);
-    userSub.limitsSnapshot = userSub.planSnapshot.limits;
-
-    userSub.monthlyUsage = {
-      laundryOrders: 0,
-      cycleStartAt: now,
-      cycleEndAt,
-    };
-
-    await userSub.save();
-
-    await grantSubscriptionCoins(userSub);
+    await this.activateSubscription(userSub);
 
     return {
       success: true,
       subscription: userSub,
     };
+  }
+
+  async activateSubscription(userSub) {
+    const now = new Date();
+    const expiresAt = new Date(now);
+    expiresAt.setMonth(expiresAt.getMonth() + userSub.durationMonths);
+    const cycleEndAt = new Date(now);
+    cycleEndAt.setDate(cycleEndAt.getDate() + 30);
+
+    let planSnapshot = userSub.planSnapshot;
+    if (!planSnapshot?.limits) {
+      const plan = await SubscriptionPlan.findById(userSub.planId);
+      if (!plan) throw new ApiError(404, 'Associated plan could not be found');
+      planSnapshot = buildPlanSnapshot(plan);
+    }
+    const activeSubscription = await UserSubscription.findOneAndUpdate(
+      { _id: userSub._id, status: 'pending' },
+      {
+        $set: {
+          status: 'active',
+          startedAt: now,
+          expiresAt,
+          ...(userSub.razorpayPaymentId ? { razorpayPaymentId: userSub.razorpayPaymentId } : {}),
+          ...(userSub.razorpaySignature ? { razorpaySignature: userSub.razorpaySignature } : {}),
+          planSnapshot,
+          limitsSnapshot: planSnapshot.limits,
+          monthlyUsage: { laundryOrders: 0, cycleStartAt: now, cycleEndAt },
+        },
+      },
+      { new: true, runValidators: true }
+    );
+    if (!activeSubscription) {
+      const current = await UserSubscription.findById(userSub._id);
+      if (current?.status !== 'active') throw new ApiError(409, 'Subscription is no longer pending');
+      await grantSubscriptionCoins(current);
+      return current;
+    }
+    await grantSubscriptionCoins(activeSubscription);
+    return activeSubscription;
   }
 
   /**
@@ -275,24 +341,30 @@ class SubscriptionService {
 
       if (orderId && paymentId) {
         const sub = await UserSubscription.findOne({ razorpayOrderId: orderId });
-        if (sub && sub.status === 'active') {
+        const digitalPurchase = await purchaseService.getByOrder(
+          'razorpay', getRazorpayEnvironment(), orderId
+        );
+        if (digitalPurchase) {
+          await purchaseService.markVerified(digitalPurchase._id, {
+            providerTransactionId: paymentId,
+            purchasedAt: new Date(),
+          });
+          await purchaseService.fulfillOnce(digitalPurchase._id, async (purchase) => {
+            const linkedSub = await UserSubscription.findById(purchase.linkedSubscriptionId);
+            if (!linkedSub) throw new ApiError(404, 'Purchase subscription record was not found');
+            if (linkedSub.status === 'active') {
+              await grantSubscriptionCoins(linkedSub);
+              return linkedSub;
+            }
+            if (linkedSub.status !== 'pending') return linkedSub;
+            linkedSub.razorpayPaymentId = paymentId;
+            return this.activateSubscription(linkedSub);
+          });
+        } else if (sub && sub.status === 'active') {
           await grantSubscriptionCoins(sub);
         } else if (sub && sub.status === 'pending') {
-          const plan = await SubscriptionPlan.findById(sub.planId);
-          if (plan) {
-            const now = new Date();
-            const expiresAt = new Date(now);
-            expiresAt.setMonth(expiresAt.getMonth() + sub.durationMonths);
-
-            sub.status = 'active';
-            sub.razorpayPaymentId = paymentId;
-            sub.startedAt = now;
-            sub.expiresAt = expiresAt;
-            sub.planSnapshot = buildPlanSnapshot(plan);
-            sub.limitsSnapshot = sub.planSnapshot.limits;
-            await sub.save();
-            await grantSubscriptionCoins(sub);
-          }
+          sub.razorpayPaymentId = paymentId;
+          await this.activateSubscription(sub);
         }
       }
     }

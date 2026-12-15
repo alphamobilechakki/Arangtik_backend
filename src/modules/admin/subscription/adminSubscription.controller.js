@@ -2,6 +2,7 @@ const asyncHandler = require('../../../utils/asyncHandler');
 const ApiResponse = require('../../../utils/apiResponse');
 const adminSubscriptionService = require('./adminSubscription.service');
 const coinService = require('../../subscription/coins/coin.service');
+const digitalPurchaseAdminService = require('./digitalPurchaseAdmin.service');
 
 class AdminSubscriptionController {
   setCoinActionPrice = asyncHandler(async (req, res) => {
@@ -50,6 +51,26 @@ class AdminSubscriptionController {
   getSubscriptionStats = asyncHandler(async (req, res) => {
     const stats = await adminSubscriptionService.getSubscriptionStats();
     return ApiResponse.success(res, stats, 'Subscription stats retrieved successfully');
+  });
+
+  getDigitalPurchases = asyncHandler(async (req, res) => {
+    const result = await digitalPurchaseAdminService.getPurchases(req.query);
+    return ApiResponse.success(res, result, 'Digital purchases retrieved successfully');
+  });
+
+  getDigitalPurchaseById = asyncHandler(async (req, res) => {
+    const result = await digitalPurchaseAdminService.getPurchaseById(req.params.id);
+    return ApiResponse.success(res, result, 'Digital purchase details retrieved successfully');
+  });
+
+  getDigitalPurchaseMetrics = asyncHandler(async (req, res) => {
+    const result = await digitalPurchaseAdminService.getMetrics();
+    return ApiResponse.success(res, result, 'Digital purchase operations metrics retrieved successfully');
+  });
+
+  reconcileDigitalPurchase = asyncHandler(async (req, res) => {
+    const result = await digitalPurchaseAdminService.reconcilePurchase(req.params.id);
+    return ApiResponse.success(res, result, 'Digital purchase reconciliation completed');
   });
 }
 

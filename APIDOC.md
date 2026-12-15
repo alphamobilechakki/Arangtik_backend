@@ -3684,13 +3684,16 @@ The Subscription Module provides complete lifecycle support for plan discovery, 
 #### 14.1.1 Get Public Active Subscription Plans
 - **Method / Endpoint:** `GET /api/subscription/plans`
 - **Access:** Public
-- **Description:** Returns all active subscription tiers (**Basic**, **Plus**, **Pro**) with their dynamic pricing tiers (1, 3, 6, 12 months with/without jewellery), feature limits, and capability flags.
+- **Description:** Returns active subscription plans and shared entitlement limits. Optional `platform=android|ios` filters to durations with a configured SKU and returns only that platform's product mapping.
+- **Query Parameters:** `platform` (optional: `android` or `ios`). Without it, the legacy unfiltered catalog response is preserved.
 
 ##### Request
 ```http
 GET /api/subscription/plans HTTP/1.1
 Host: api.arangtik.com
 ```
+
+Native store clients should request `/api/subscription/plans?platform=android` or `?platform=ios`, then fetch localized product details from Play Billing or StoreKit. The returned platform `price` is an admin-configured reference value; use the store's localized product price for checkout UI and never use the catalog price as proof of payment.
 
 ##### Response (`200 OK`)
 ```json
@@ -4023,6 +4026,83 @@ Content-Type: application/json
 
 ### 14.2 Admin Management Endpoints (`/api/admin/subscription`)
 
+#### 14.1.6 Apple StoreKit Purchase Endpoints
+
+These endpoints use Apple’s signed transaction format and the Apple App Store Server Library. The iOS app must request an account token before starting a purchase and set that value as StoreKit’s `appAccountToken`. Catalogue benefits come from the backend plan/package; the store transaction determines whether the purchase is valid.
+
+- `GET /api/subscription/apple/account-token` — authenticated; returns the stable token to associate StoreKit purchases with the signed-in Arangtik account.
+- `POST /api/subscription/apple/purchases/verify` — authenticated; verifies either a subscription or coin pack.
+- `POST /api/subscription/apple/restore` — authenticated; re-verifies up to 50 signed subscription transactions.
+- `POST /api/subscription/apple/notifications` — public Apple App Store Server Notifications V2 callback; verifies the signed payload before processing lifecycle changes.
+
+##### Verify request
+```json
+{
+  "productType": "subscription",
+  "signedTransactionInfo": "<StoreKit signed transaction JWS>"
+}
+```
+
+`productType` is `subscription` or `coin_pack`. The signed transaction product ID must match the active iOS product ID configured on the corresponding plan duration or coin package. The signed `appAccountToken` must belong to the authenticated Arangtik account.
+
+##### Restore request
+```json
+{
+  "signedTransactions": ["<signed transaction JWS>"]
+}
+```
+
+Only subscription products are restored. Consumable coin transactions are never credited again through restore.
+
+##### Apple notification request
+```json
+{
+  "signedPayload": "<App Store Server Notifications V2 JWS>"
+}
+```
+
+Configure `APPLE_BUNDLE_ID`, `APPLE_APP_ID`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, and `APPLE_IAP_PRIVATE_KEY`. The private key must be stored as a deployment secret. Production transaction verification requires App Store Server API credentials; Apple sandbox signed transactions can be verified using the bundled Apple root certificates.
+
+The purchase ledger flags Apple refunds for coin packs for review; it does not automatically remove already spent coins. Admin review tooling and a coin refund policy must be defined before enabling production purchases.
+
+#### Google Play Billing Purchase Endpoints
+
+The Android app must request its account binding before launching Play Billing and pass it to `BillingFlowParams.setObfuscatedAccountId`. The backend verifies purchase tokens with the Android Publisher API; the client product ID must match the active Android SKU configured on the plan duration or coin package.
+
+- `GET /api/subscription/google/account-id` — authenticated; returns `{ "obfuscatedAccountId": "..." }` for Play Billing account binding.
+- `POST /api/subscription/google/purchases/verify` — authenticated; verifies a subscription or coin-pack token and fulfills its backend benefit once.
+- `POST /api/subscription/google/notifications` — Google Pub/Sub push callback; requires OIDC bearer authentication and fetches current purchase state from Google before applying lifecycle changes.
+
+##### Verify request
+```json
+{
+  "productType": "coin_pack",
+  "productId": "coins_500",
+  "purchaseToken": "<Google Play purchase token>"
+}
+```
+
+`productType` is `subscription` or `coin_pack`. Pending purchases are not granted. The server uses catalogue coin quantities and plan limits, acknowledges eligible subscriptions after entitlement fulfillment, and consumes coin products after idempotent wallet credit. The server stores only a SHA-256 hash of each purchase token.
+
+Configure `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64`, and a long random `GOOGLE_PLAY_ACCOUNT_ID_SECRET`. For Pub/Sub push, also configure `GOOGLE_PLAY_RTDN_AUDIENCE` to the exact push audience and `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL` to the authenticated push service account. Grant the service account Android Publisher access and configure RTDN in Play Console.
+
+Google void/cancel notifications flag coin purchases for review; the wallet is not automatically debited because spent-coin clawback behavior needs an explicit policy.
+
+#### Digital purchase operations (Admin)
+
+All routes below require admin authentication.
+
+- `GET /api/admin/subscription/digital-purchases` — paginated unified Apple, Google Play, and Razorpay ledger; supports `provider`, `status`, `productType`, `platform`, `environment`, `userId`, `search`, `startDate`, and `endDate` filters.
+- `GET /api/admin/subscription/digital-purchases/metrics` — 30-day verification, fulfillment, duplicate-notification, revocation, and reconciliation counts plus aged pending/verified/locked ledger counts.
+- `GET /api/admin/subscription/digital-purchases/:id` — redacted purchase details, product snapshot, linked entitlement/purchase IDs, and notification count.
+- `POST /api/admin/subscription/digital-purchases/:id/reconcile` — revalidates the purchase with Apple, Google Play, or Razorpay, then retries idempotent fulfillment. Only verified or stale fulfilling ledger records can be reconciled. Provider proofs, purchase-token hashes, and raw store tokens are never returned by these routes.
+
+Set `PURCHASE_PROOF_ENCRYPTION_KEY` to a base64-encoded 32-byte key or a 64-character hexadecimal key. Apple signed transaction proofs and Google purchase tokens are encrypted with AES-256-GCM for store revalidation during recovery. Keep this key stable and backed up; changing it requires re-encrypting stored proofs before retiring the old key. Generate a key with a secure secret manager or `openssl rand -base64 32` and store it as a deployment secret.
+
+Set `APPLE_IAP_ENABLED=true` or `GOOGLE_PLAY_BILLING_ENABLED=true` only after that provider's credentials and store configuration are ready. These switches hide that platform's native catalog SKUs and reject new client verification requests when disabled; provider notification routes remain active so existing purchases can still receive lifecycle updates.
+
+### 14.2 Admin Management Endpoints (`/api/admin/subscription`)
+
 All admin routes require Admin Bearer Authentication or Admin API Key (`x-api-key`).
 
 #### 14.2.1 Get All Subscription Plans (Admin View)
@@ -4266,6 +4346,7 @@ All coin endpoints are also accessible via the `/api/subscription/coins/*` sub-r
 - **Full Endpoint**: `/api/coins/packages`
 - **Sub-Route Alias**: `/api/subscription/coins/packages`
 - **Access**: `Public` (No Authorization required)
+- **Query Parameters**: Optional `platform=android|ios` filters to packages with a configured product ID and returns only that platform mapping. Without it, the legacy catalog shape is preserved.
 - **Headers**:
   ```http
   Content-Type: application/json
@@ -4273,9 +4354,11 @@ All coin endpoints are also accessible via the `/api/subscription/coins/*` sub-r
 
 ##### Request Example
 ```http
-GET /api/coins/packages HTTP/1.1
+GET /api/coins/packages?platform=android HTTP/1.1
 Host: api.arangtik.com
 ```
+
+For iOS, use `platform=ios`. Native clients must display the localized product price returned by their store SDK; the API price is configuration/reference data. Coin and bonus quantities remain shared across platforms.
 
 ##### Response Cycle
 

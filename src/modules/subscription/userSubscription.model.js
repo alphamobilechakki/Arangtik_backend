@@ -45,6 +45,11 @@ const UserSubscriptionSchema = new mongoose.Schema(
       required: [true, 'User ID is required'],
       index: true,
     },
+    digitalPurchaseId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DigitalPurchase',
+      default: undefined,
+    },
     planId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'SubscriptionPlan',
@@ -134,6 +139,7 @@ const UserSubscriptionSchema = new mongoose.Schema(
 
 UserSubscriptionSchema.index({ userId: 1, status: 1 });
 UserSubscriptionSchema.index({ userId: 1, createdAt: -1 });
+UserSubscriptionSchema.index({ digitalPurchaseId: 1 }, { unique: true, sparse: true });
 
 module.exports =
   mongoose.models.UserSubscription ||

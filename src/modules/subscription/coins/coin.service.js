@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const CoinPackage = require('./coinPackage.model');
 const CoinPurchase = require('./coinPurchase.model');
 const CoinTransaction = require('./coinTransaction.model');
@@ -7,7 +8,11 @@ const { DEFAULT_ACTION_PRICES } = require('./coinActionPrice.constants');
 const User = require('../../auth/user.model');
 const ApiError = require('../../../utils/apiError');
 const { getRazorpayInstance } = require('../../../config/razorpay.config');
+const { normalizePlatform, selectCoinPackagePlatform } = require('../catalog/platformCatalog');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../../../config/env.config');
+const purchaseService = require('../purchase/purchase.service');
+
+const getRazorpayEnvironment = () => (RAZORPAY_KEY_ID.startsWith('rzp_live_') ? 'production' : 'test');
 
 class CoinService {
   async getActionPrices() {
@@ -52,15 +57,20 @@ class CoinService {
   /**
    * Get active coin packages for user display
    */
-  async getActivePackages() {
-    const packages = await CoinPackage.find({ isActive: true }).sort({ price: 1, coins: 1 });
-    return packages;
+  async getActivePackages(requestedPlatform) {
+    const platform = normalizePlatform(requestedPlatform);
+    const packages = await CoinPackage.find({ isActive: true }).sort({ coins: 1 });
+    if (!platform) return packages;
+    return packages
+      .map((coinPackage) => selectCoinPackagePlatform(coinPackage, platform))
+      .filter(Boolean)
+      .sort((left, right) => (left.price ?? Number.MAX_SAFE_INTEGER) - (right.price ?? Number.MAX_SAFE_INTEGER) || left.coins - right.coins);
   }
 
   /**
    * Create Razorpay payment order for a coin package purchase
    */
-  async createCoinOrder(userId, { packageId }) {
+  async createCoinOrder(userId, { packageId, platform }) {
     if (!packageId) {
       throw new ApiError(400, 'Package ID is required');
     }
@@ -70,12 +80,19 @@ class CoinService {
       throw new ApiError(404, 'Active coin package not found');
     }
 
-    if (pkg.price <= 0) {
+    const normalizedPlatform = normalizePlatform(platform);
+    const platformMapping = normalizedPlatform
+      ? pkg.platforms?.[normalizedPlatform]
+      : (pkg.platforms?.android?.price !== undefined ? pkg.platforms.android : pkg.platforms?.ios);
+    const pkgPrice = platformMapping?.price ?? pkg.price;
+    const pkgCurrency = platformMapping?.currency || pkg.currency || 'INR';
+
+    if (pkgPrice === undefined || pkgPrice === null || pkgPrice <= 0) {
       throw new ApiError(400, 'Invalid price for selected coin package');
     }
 
     // Razorpay amount in paise (1 INR = 100 paise)
-    const amountInPaise = Math.round(pkg.price * 100);
+    const amountInPaise = Math.round(pkgPrice * 100);
     const shortReceipt = `coin_${String(userId).slice(-6)}_${Date.now().toString().slice(-6)}`;
 
     const razorpay = getRazorpayInstance();
@@ -84,7 +101,7 @@ class CoinService {
     try {
       order = await razorpay.orders.create({
         amount: amountInPaise,
-        currency: pkg.currency || 'INR',
+        currency: pkgCurrency,
         receipt: shortReceipt,
         notes: {
           userId: String(userId),
@@ -116,17 +133,37 @@ class CoinService {
         name: pkg.name,
         coins: pkg.coins,
         bonusCoins: pkg.bonusCoins || 0,
-        price: pkg.price,
-        currency: pkg.currency || 'INR',
+        price: pkgPrice,
+        currency: pkgCurrency,
         description: pkg.description || '',
       },
-      amount: pkg.price,
-      currency: pkg.currency || 'INR',
+      amount: pkgPrice,
+      currency: pkgCurrency,
       purchasedCoins: pkg.coins,
       bonusCoins: pkg.bonusCoins || 0,
       totalCoins,
       paymentOrderId: order.id,
       paymentStatus: 'pending',
+    });
+
+    await purchaseService.createPending({
+      userId,
+      productType: 'coin_pack',
+      productRef: pkg._id,
+      productSnapshot: {
+        name: pkg.name,
+        coins: pkg.coins,
+        bonusCoins: pkg.bonusCoins || 0,
+        totalCoins,
+      },
+      provider: 'razorpay',
+      platform: 'web',
+      providerProductId: String(pkg._id),
+      providerOrderId: order.id,
+      environment: getRazorpayEnvironment(),
+      amountPaid: pkgPrice,
+      currency: pkgCurrency,
+      linkedCoinPurchaseId: purchase._id,
     });
 
     return {
@@ -140,8 +177,8 @@ class CoinService {
         coins: pkg.coins,
         bonusCoins: pkg.bonusCoins || 0,
         totalCoins,
-        price: pkg.price,
-        currency: pkg.currency || 'INR',
+        price: pkgPrice,
+        currency: pkgCurrency,
       },
       purchaseId: purchase._id,
     };
@@ -173,10 +210,67 @@ class CoinService {
       throw new ApiError(400, 'Invalid payment signature. Verification failed');
     }
 
+    const digitalPurchase = await purchaseService.getByOrder(
+      'razorpay', getRazorpayEnvironment(), orderId, userId
+    );
+    if (digitalPurchase) {
+      await purchaseService.markVerified(digitalPurchase._id, {
+        providerTransactionId: pmtId,
+        purchasedAt: new Date(),
+      });
+      const result = await purchaseService.fulfillOnce(digitalPurchase._id, async (purchaseRecord) => {
+        const coinPurchase = await CoinPurchase.findOneAndUpdate(
+          { _id: purchaseRecord.linkedCoinPurchaseId, userId, paymentStatus: { $ne: 'completed' } },
+          {
+            $set: {
+              paymentStatus: 'completed',
+              paymentId: pmtId,
+              paymentSignature: sig,
+              completedAt: new Date(),
+            },
+          },
+          { new: true }
+        );
+        const completedPurchase = coinPurchase || await CoinPurchase.findOne({
+          _id: purchaseRecord.linkedCoinPurchaseId,
+          userId,
+          paymentStatus: 'completed',
+        });
+        if (!completedPurchase) throw new ApiError(404, 'No pending purchase found for this order');
+        const credit = await this.creditCoins(userId, {
+          amount: completedPurchase.totalCoins,
+          reason: `Purchased ${completedPurchase.packageSnapshot?.name || 'Coin Package'}`,
+          referenceId: String(completedPurchase._id),
+          idempotencyKey: `coin-purchase:${completedPurchase._id}`,
+          metadata: {
+            paymentOrderId: orderId,
+            paymentId: pmtId,
+            purchasedCoins: completedPurchase.purchasedCoins,
+            bonusCoins: completedPurchase.bonusCoins,
+            amountPaid: completedPurchase.amount,
+          },
+        });
+        return { purchase: completedPurchase, credit };
+      });
+      const fulfillment = result.fulfillmentResult;
+      const user = await User.findById(userId).select('wallet');
+      return {
+        success: true,
+        alreadyProcessed: result.alreadyProcessed || Boolean(fulfillment?.credit?.alreadyProcessed),
+        processing: result.inProgress || false,
+        message: result.alreadyProcessed ? 'Payment was already processed' : 'Payment verified and coins credited successfully',
+        creditedCoins: fulfillment?.credit?.creditedAmount || 0,
+        walletBalance: fulfillment?.credit?.currentBalance ?? user?.wallet ?? 0,
+        purchase: fulfillment?.purchase || await CoinPurchase.findById(digitalPurchase.linkedCoinPurchaseId),
+        transaction: fulfillment?.credit?.transaction,
+      };
+    }
+
     // Atomic update: only update if not already completed (prevents race conditions)
     const updatedPurchase = await CoinPurchase.findOneAndUpdate(
       {
         paymentOrderId: orderId,
+        userId,
         paymentStatus: { $ne: 'completed' },
       },
       {
@@ -192,7 +286,7 @@ class CoinService {
 
     // If purchase was already completed (e.g. by duplicate verify call or webhook)
     if (!updatedPurchase) {
-      const existing = await CoinPurchase.findOne({ paymentOrderId: orderId });
+      const existing = await CoinPurchase.findOne({ paymentOrderId: orderId, userId });
       if (existing && existing.paymentStatus === 'completed') {
         const user = await User.findById(existing.userId).select('wallet');
         return {
@@ -270,6 +364,39 @@ class CoinService {
       const paymentId = paymentEntity?.id;
 
       if (orderId && paymentId) {
+        const digitalPurchase = await purchaseService.getByOrder(
+          'razorpay', getRazorpayEnvironment(), orderId
+        );
+        if (digitalPurchase) {
+          await purchaseService.markVerified(digitalPurchase._id, {
+            providerTransactionId: paymentId,
+            purchasedAt: new Date(),
+          });
+          const fulfillment = await purchaseService.fulfillOnce(digitalPurchase._id, async (purchaseRecord) => {
+            const coinPurchase = await CoinPurchase.findById(purchaseRecord.linkedCoinPurchaseId);
+            if (!coinPurchase) throw new ApiError(404, 'Purchase record not found');
+            if (coinPurchase.paymentStatus !== 'completed') {
+              coinPurchase.paymentStatus = 'completed';
+              coinPurchase.paymentId = paymentId;
+              coinPurchase.completedAt = new Date();
+              await coinPurchase.save();
+            }
+            const credit = await this.creditCoins(coinPurchase.userId, {
+              amount: coinPurchase.totalCoins,
+              reason: `Purchased ${coinPurchase.packageSnapshot?.name || 'Coin Package'}`,
+              referenceId: String(coinPurchase._id),
+              idempotencyKey: `coin-purchase:${coinPurchase._id}`,
+              metadata: { paymentOrderId: orderId, paymentId, viaWebhook: true },
+            });
+            return { purchase: coinPurchase, credit };
+          });
+          return {
+            processed: !fulfillment.alreadyProcessed,
+            orderId,
+            coinsCredited: fulfillment.fulfillmentResult?.credit?.creditedAmount || 0,
+          };
+        }
+
         // Atomic update if not completed yet
         const updatedPurchase = await CoinPurchase.findOneAndUpdate(
           {
@@ -389,34 +516,103 @@ class CoinService {
     }
 
     if (idempotencyKey) {
-      const existing = await CoinTransaction.findOne({ idempotencyKey });
-      if (existing) {
+      const existingResult = async (existing) => {
+        if (String(existing.userId) !== String(userId) || existing.amount !== creditAmount) {
+          throw new ApiError(409, 'Idempotency key is already used for a different coin credit');
+        }
         const currentUser = await User.findById(userId).select('wallet');
-        return { success: true, alreadyProcessed: true, creditedAmount: 0, currentBalance: currentUser?.wallet || 0, transaction: existing };
-      }
-      let transaction;
+        return {
+          success: true,
+          alreadyProcessed: true,
+          creditedAmount: 0,
+          currentBalance: currentUser?.wallet || 0,
+          transaction: existing,
+        };
+      };
+      const existing = await CoinTransaction.findOne({ idempotencyKey });
+      if (existing) return existingResult(existing);
+
+      const session = await mongoose.startSession();
+      let outcome;
       try {
-        transaction = await CoinTransaction.create({
-          userId, type: 'credit', amount: creditAmount,
-          reason: (reason || 'Coins credited').trim(),
-          referenceId: referenceId ? String(referenceId) : null,
-          idempotencyKey,
-          status: 'success', metadata,
+        await session.withTransaction(async () => {
+          const alreadyCreated = await CoinTransaction.findOne({ idempotencyKey }).session(session);
+          if (alreadyCreated) {
+            if (String(alreadyCreated.userId) !== String(userId) || alreadyCreated.amount !== creditAmount) {
+              throw new ApiError(409, 'Idempotency key is already used for a different coin credit');
+            }
+            const currentUser = await User.findById(userId).select('wallet').session(session);
+            outcome = {
+              success: true,
+              alreadyProcessed: true,
+              creditedAmount: 0,
+              currentBalance: currentUser?.wallet || 0,
+              transaction: alreadyCreated,
+            };
+            return;
+          }
+
+          const user = await User.findByIdAndUpdate(
+            userId,
+            { $inc: { wallet: creditAmount } },
+            { new: true, session }
+          );
+          if (!user) throw new ApiError(404, 'User not found');
+
+          const [transaction] = await CoinTransaction.create([{
+            userId,
+            type: 'credit',
+            amount: creditAmount,
+            reason: (reason || 'Coins credited').trim(),
+            referenceId: referenceId ? String(referenceId) : null,
+            idempotencyKey,
+            status: 'success',
+            metadata: { ...metadata, balanceAfter: user.wallet },
+          }], { session });
+
+          outcome = {
+            success: true,
+            creditedAmount: creditAmount,
+            currentBalance: user.wallet,
+            transaction,
+          };
         });
       } catch (err) {
-        if (err.code !== 11000) throw err;
-        const existingTransaction = await CoinTransaction.findOne({ idempotencyKey });
-        const existingUser = await User.findById(userId).select('wallet');
-        return { success: true, alreadyProcessed: true, creditedAmount: 0, currentBalance: existingUser?.wallet || 0, transaction: existingTransaction };
+        if (err.code === 11000) {
+          const existingTransaction = await CoinTransaction.findOne({ idempotencyKey });
+          if (existingTransaction) return existingResult(existingTransaction);
+        }
+        const transactionUnsupported = err.code === 20 || err.codeName === 'IllegalOperation' ||
+          /transactions are not supported|replica set|mongos/i.test(err.message || '');
+        if (transactionUnsupported) {
+          // Local standalone MongoDB is used by the default development config.
+          // Production should use a replica set so wallet + ledger writes are atomic.
+          const racedTransaction = await CoinTransaction.findOne({ idempotencyKey });
+          if (racedTransaction) return existingResult(racedTransaction);
+          const transaction = await CoinTransaction.create({
+            userId,
+            type: 'credit',
+            amount: creditAmount,
+            reason: (reason || 'Coins credited').trim(),
+            referenceId: referenceId ? String(referenceId) : null,
+            idempotencyKey,
+            status: 'success',
+            metadata,
+          });
+          const user = await User.findByIdAndUpdate(userId, { $inc: { wallet: creditAmount } }, { new: true });
+          if (!user) {
+            await CoinTransaction.deleteOne({ _id: transaction._id });
+            throw new ApiError(404, 'User not found');
+          }
+          transaction.metadata = { ...metadata, balanceAfter: user.wallet };
+          await transaction.save();
+          return { success: true, creditedAmount: creditAmount, currentBalance: user.wallet, transaction };
+        }
+        throw err;
+      } finally {
+        await session.endSession();
       }
-      const user = await User.findByIdAndUpdate(userId, { $inc: { wallet: creditAmount } }, { new: true });
-      if (!user) {
-        await CoinTransaction.deleteOne({ _id: transaction._id });
-        throw new ApiError(404, 'User not found');
-      }
-      transaction.metadata = { ...metadata, balanceAfter: user.wallet };
-      await transaction.save();
-      return { success: true, creditedAmount: creditAmount, currentBalance: user.wallet, transaction };
+      return outcome;
     }
 
     const user = await User.findByIdAndUpdate(userId, { $inc: { wallet: creditAmount } }, { new: true });

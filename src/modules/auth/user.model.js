@@ -48,6 +48,17 @@ const userSchema = new mongoose.Schema(
       uppercase: true,
       default: 'INR',
     },
+    appleAppAccountToken: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: undefined,
+    },
+    googlePlayObfuscatedAccountId: {
+      type: String,
+      trim: true,
+      default: undefined,
+    },
     preferredLanguage: {
       type: String,
       trim: true,
@@ -140,6 +151,9 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+userSchema.index({ appleAppAccountToken: 1 }, { unique: true, sparse: true });
+userSchema.index({ googlePlayObfuscatedAccountId: 1 }, { unique: true, sparse: true });
 
 // Indexes
 userSchema.index({ location: '2dsphere' }, { sparse: true });

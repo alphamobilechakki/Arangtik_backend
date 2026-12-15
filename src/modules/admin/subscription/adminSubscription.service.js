@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const SubscriptionPlan = require('../../subscription/plan.model');
+const CoinPackage = require('../../subscription/coins/coinPackage.model');
 const UserSubscription = require('../../subscription/userSubscription.model');
 const ApiError = require('../../../utils/apiError');
 
@@ -36,13 +37,15 @@ class AdminSubscriptionService {
       throw new ApiError(409, `Subscription plan with code '${data.code}' already exists`);
     }
 
+    await this.validatePricing(data.pricing);
+
     const plan = await SubscriptionPlan.create({
       code: data.code?.toLowerCase().trim(),
       name: data.name?.trim(),
       description: data.description?.trim() || '',
       displayOrder: Number(data.displayOrder) || 0,
       isPopular: Boolean(data.isPopular),
-      pricing: Array.isArray(data.pricing) ? data.pricing : [],
+      pricing: this.normalizePricing(data.pricing),
       limits: data.limits || {},
       isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
     });
@@ -66,7 +69,8 @@ class AdminSubscriptionService {
     if (data.isActive !== undefined) plan.isActive = Boolean(data.isActive);
 
     if (Array.isArray(data.pricing)) {
-      plan.pricing = data.pricing;
+      await this.validatePricing(data.pricing, id);
+      plan.pricing = this.normalizePricing(data.pricing);
     }
 
     if (data.limits && typeof data.limits === 'object') {
@@ -79,6 +83,74 @@ class AdminSubscriptionService {
 
     await plan.save();
     return plan;
+  }
+
+  normalizePricing(pricing) {
+    if (!Array.isArray(pricing)) return [];
+    const normalizePlatformMapping = (mapping = {}) => ({
+      price: mapping.price !== undefined && mapping.price !== null && mapping.price !== ''
+        ? Number(mapping.price)
+        : undefined,
+      currency: (mapping.currency || 'INR').trim().toUpperCase(),
+      productId: (mapping.productId || '').trim(),
+    });
+    return pricing.map((tier) => ({
+      durationMonths: Number(tier.durationMonths),
+      platforms: {
+        android: normalizePlatformMapping(tier.platforms?.android),
+        ios: normalizePlatformMapping(tier.platforms?.ios),
+      },
+    }));
+  }
+
+  async validatePricing(pricing, excludingPlanId = null) {
+    if (!Array.isArray(pricing)) return;
+    const durations = new Set();
+    const productIds = { android: new Set(), ios: new Set() };
+    for (const tier of pricing) {
+      const duration = Number(tier.durationMonths);
+      if (![1, 3, 6, 12].includes(duration)) {
+        throw new ApiError(400, 'Duration must be 1, 3, 6, or 12 months');
+      }
+      if (durations.has(duration)) {
+        throw new ApiError(400, 'Each subscription duration can only be configured once');
+      }
+      durations.add(duration);
+      for (const platform of ['android', 'ios']) {
+        const mapping = tier.platforms?.[platform];
+        if (!mapping) continue;
+        if (mapping.price !== undefined && mapping.price !== null && mapping.price !== '' && (!Number.isFinite(Number(mapping.price)) || Number(mapping.price) < 0)) {
+          throw new ApiError(400, `${platform} price must be a non-negative number`);
+        }
+        if (mapping.currency !== undefined && !/^[A-Za-z]{3}$/.test(String(mapping.currency))) {
+          throw new ApiError(400, `${platform} currency must be a three-letter currency code`);
+        }
+        if (mapping.productId !== undefined && typeof mapping.productId !== 'string') {
+          throw new ApiError(400, `${platform} product ID must be a string`);
+        }
+        const productId = mapping.productId?.trim();
+        if (productId) {
+          if (productIds[platform].has(productId)) {
+            throw new ApiError(400, `${platform} product IDs must be unique across plan durations`);
+          }
+          productIds[platform].add(productId);
+        }
+      }
+    }
+
+    for (const platform of ['android', 'ios']) {
+      const ids = [...productIds[platform]];
+      if (!ids.length) continue;
+      const planFilter = { [`pricing.platforms.${platform}.productId`]: { $in: ids } };
+      if (excludingPlanId) planFilter._id = { $ne: excludingPlanId };
+      const [otherPlan, otherPackage] = await Promise.all([
+        SubscriptionPlan.findOne(planFilter).select('_id code'),
+        CoinPackage.findOne({ [`platforms.${platform}.productId`]: { $in: ids } }).select('_id name'),
+      ]);
+      if (otherPlan || otherPackage) {
+        throw new ApiError(409, `${platform} product ID is already assigned to another digital product`);
+      }
+    }
   }
 
   /**

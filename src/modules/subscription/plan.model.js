@@ -1,5 +1,14 @@
 const mongoose = require('mongoose');
 
+const PlatformProductSchema = new mongoose.Schema(
+  {
+    price: { type: Number, min: 0 },
+    currency: { type: String, trim: true, uppercase: true, default: 'INR' },
+    productId: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const PlanPricingSchema = new mongoose.Schema(
   {
     durationMonths: {
@@ -7,10 +16,9 @@ const PlanPricingSchema = new mongoose.Schema(
       enum: [1, 3, 6, 12],
       required: true,
     },
-    price: {
-      type: Number,
-      required: true,
-      min: 0,
+    platforms: {
+      android: { type: PlatformProductSchema, default: () => ({}) },
+      ios: { type: PlatformProductSchema, default: () => ({}) },
     },
   },
   { _id: false }

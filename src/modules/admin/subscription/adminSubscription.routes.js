@@ -13,6 +13,10 @@ router.put('/coin-action-prices/:action', adminSubscriptionController.setCoinAct
 
 // Analytics & Stats
 router.get('/stats', adminSubscriptionController.getSubscriptionStats);
+router.get('/digital-purchases/metrics', adminSubscriptionController.getDigitalPurchaseMetrics);
+router.get('/digital-purchases', adminSubscriptionController.getDigitalPurchases);
+router.get('/digital-purchases/:id', adminSubscriptionController.getDigitalPurchaseById);
+router.post('/digital-purchases/:id/reconcile', adminSubscriptionController.reconcileDigitalPurchase);
 
 // User Subscriptions: Listing (light data) & Details by ID (show more)
 router.get('/user-subscriptions', adminSubscriptionController.getUserSubscriptions);

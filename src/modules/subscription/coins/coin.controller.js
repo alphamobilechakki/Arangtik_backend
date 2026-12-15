@@ -8,7 +8,7 @@ class CoinController {
    * GET /api/coins/packages
    */
   getPackages = asyncHandler(async (req, res) => {
-    const packages = await coinService.getActivePackages();
+    const packages = await coinService.getActivePackages(req.query.platform);
     return ApiResponse.success(res, packages, 'Active coin packages retrieved successfully');
   });
 

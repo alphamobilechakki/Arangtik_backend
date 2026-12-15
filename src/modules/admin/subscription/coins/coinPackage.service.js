@@ -1,15 +1,33 @@
 const mongoose = require('mongoose');
 const CoinPackage = require('../../../subscription/coins/coinPackage.model');
+const SubscriptionPlan = require('../../../subscription/plan.model');
 const ApiError = require('../../../../utils/apiError');
 
 const escapeRegex = (string = '') => string.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
 
 class CoinPackageService {
+  async validatePlatformProductIds(platforms, excludingPackageId = null) {
+    if (!platforms) return;
+    for (const platform of ['android', 'ios']) {
+      const productId = platforms[platform]?.productId?.trim();
+      if (!productId) continue;
+      const packageFilter = { [`platforms.${platform}.productId`]: productId };
+      if (excludingPackageId) packageFilter._id = { $ne: excludingPackageId };
+      const [existingPackage, existingPlan] = await Promise.all([
+        CoinPackage.findOne(packageFilter).select('_id name'),
+        SubscriptionPlan.findOne({ [`pricing.platforms.${platform}.productId`]: productId }).select('_id code'),
+      ]);
+      if (existingPackage || existingPlan) {
+        throw new ApiError(409, `${platform} product ID is already assigned to another digital product`);
+      }
+    }
+  }
+
   /**
    * Create a new coin package
    */
   async createCoinPackage(payload = {}) {
-    const { name, coins, bonusCoins, price, currency, description } = payload;
+    const { name, coins, bonusCoins, description, platforms } = payload;
     const trimmedName = String(name).trim();
 
     // Check for duplicate name (case-insensitive)
@@ -21,13 +39,14 @@ class CoinPackageService {
       throw new ApiError(409, `Coin package with name "${trimmedName}" already exists`);
     }
 
+    await this.validatePlatformProductIds(platforms);
+
     const coinPackage = await CoinPackage.create({
       name: trimmedName,
       coins: Number(coins),
       bonusCoins: bonusCoins !== undefined && bonusCoins !== null ? Number(bonusCoins) : 0,
-      price: Number(price),
-      currency: currency || 'INR',
       description: description || '',
+      platforms: platforms || {},
     });
 
     return coinPackage;
@@ -105,7 +124,11 @@ class CoinPackageService {
    */
   async updateCoinPackage(id, payload = {}) {
     const coinPackage = await this.getCoinPackageById(id);
-    const { name, coins, bonusCoins, price, currency, description } = payload;
+    const { name, coins, bonusCoins, description, platforms } = payload;
+
+    if (platforms !== undefined) {
+      await this.validatePlatformProductIds(platforms, id);
+    }
 
     // Check duplicate name if name is being changed
     if (name !== undefined) {
@@ -129,16 +152,19 @@ class CoinPackageService {
       coinPackage.bonusCoins = Number(bonusCoins);
     }
 
-    if (price !== undefined) {
-      coinPackage.price = Number(price);
-    }
-
-    if (currency !== undefined) {
-      coinPackage.currency = currency;
-    }
-
     if (description !== undefined) {
       coinPackage.description = description;
+    }
+
+    if (platforms !== undefined) {
+      for (const platform of ['android', 'ios']) {
+        if (platforms[platform] !== undefined) {
+          coinPackage.set(`platforms.${platform}`, {
+            ...(coinPackage.platforms?.[platform]?.toObject?.() || coinPackage.platforms?.[platform] || {}),
+            ...platforms[platform],
+          });
+        }
+      }
     }
 
     await coinPackage.save();
