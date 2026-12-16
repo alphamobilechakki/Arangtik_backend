@@ -12,9 +12,15 @@ const getAnalytics = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'Prompt analytics retrieved successfully');
 });
 
+const getUsageAnalytics = asyncHandler(async (req, res) => {
+  const result = await adminPromptService.getUsageAnalytics({ days: req.query.days || '30' });
+  return ApiResponse.success(res, result, 'OpenAI usage analytics retrieved successfully');
+});
+
 module.exports = {
   getClothPrompts: listPrompts('cloth', 'Cloth'),
   getJewelleryPrompts: listPrompts('jewellery', 'Jewellery'),
   getTryonPrompts: listPrompts('tryon', 'Try-on'),
   getAnalytics,
+  getUsageAnalytics,
 };
