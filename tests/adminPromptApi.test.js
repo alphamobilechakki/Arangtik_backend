@@ -101,6 +101,14 @@ test('Admin Prompt APIs are protected, paginated, and report collection analytic
     assert.equal(response.body.data.days, 'all');
     assert.equal(typeof response.body.data.totalCalls, 'number');
     assert.ok(Array.isArray(response.body.data.rows));
+    assert.ok(Array.isArray(response.body.data.dailyTrend));
+    assert.deepEqual(response.body.data.dailyTrend, [...response.body.data.dailyTrend].sort((a, b) => a.date.localeCompare(b.date)));
+    assert.ok(response.body.data.dailyTrend.reduce((total, item) => total + item.calls, 0) <= response.body.data.totalCalls);
+    for (const item of response.body.data.dailyTrend) {
+      assert.match(item.date, /^\d{4}-\d{2}-\d{2}$/);
+      assert.equal(typeof item.calls, 'number');
+      assert.ok(item.estimatedCostUsd === null || typeof item.estimatedCostUsd === 'number');
+    }
     for (const row of response.body.data.rows) {
       assert.ok(['cloth', 'jewellery', 'tryon'].includes(row.feature));
       assert.equal(typeof row.calls, 'number');

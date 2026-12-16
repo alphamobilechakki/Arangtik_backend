@@ -22,6 +22,27 @@ const numericValue = (...fields) => ({
   $convert: { input: firstValue(...fields), to: 'double', onError: null, onNull: null },
 });
 
+const usageCostAccumulators = () => ({
+  calls: { $sum: 1 },
+  inputTokens: { $sum: { $ifNull: ['$__usageInputTokens', 0] } },
+  inputTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageInputTokens', null] }, 1, 0] } },
+  outputTokens: { $sum: { $ifNull: ['$__usageOutputTokens', 0] } },
+  outputTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageOutputTokens', null] }, 1, 0] } },
+  cachedInputTokens: { $sum: { $ifNull: ['$__usageCachedTokens', 0] } },
+  costUsd: { $sum: { $ifNull: ['$__usageCost', 0] } },
+  costRecords: { $sum: { $cond: [{ $ne: ['$__usageCost', null] }, 1, 0] } },
+  inputTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageInputTokens', 0] }, 0] } },
+  outputTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageOutputTokens', 0] }, 0] } },
+  cachedTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageCachedTokens', 0] }, 0] } },
+  tokenRecordsWithoutCost: { $sum: { $cond: [{
+    $and: [
+      { $eq: ['$__usageCost', null] },
+      { $ne: ['$__usageInputTokens', null] },
+      { $ne: ['$__usageOutputTokens', null] },
+    ],
+  }, 1, 0] } },
+});
+
 const buildUsagePipeline = (dateFilter) => [
   {
     $addFields: {
@@ -62,54 +83,57 @@ const buildUsagePipeline = (dateFilter) => [
     },
   },
   {
-    $group: {
-      _id: { model: { $ifNull: ['$__usageModel', 'unknown'] }, stage: '$__usageStage' },
-      calls: { $sum: 1 },
-      inputTokens: { $sum: { $ifNull: ['$__usageInputTokens', 0] } },
-      inputTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageInputTokens', null] }, 1, 0] } },
-      outputTokens: { $sum: { $ifNull: ['$__usageOutputTokens', 0] } },
-      outputTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageOutputTokens', null] }, 1, 0] } },
-      cachedInputTokens: { $sum: { $ifNull: ['$__usageCachedTokens', 0] } },
-      costUsd: { $sum: { $ifNull: ['$__usageCost', 0] } },
-      costRecords: { $sum: { $cond: [{ $ne: ['$__usageCost', null] }, 1, 0] } },
-      inputTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageInputTokens', 0] }, 0] } },
-      outputTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageOutputTokens', 0] }, 0] } },
-      cachedTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageCachedTokens', 0] }, 0] } },
-      tokenRecordsWithoutCost: { $sum: { $cond: [{
-        $and: [
-          { $eq: ['$__usageCost', null] },
-          { $ne: ['$__usageInputTokens', null] },
-          { $ne: ['$__usageOutputTokens', null] },
-        ],
-      }, 1, 0] } },
-      latencyTotalMs: { $sum: { $ifNull: ['$__usageLatency', 0] } },
-      latencyRecords: { $sum: { $cond: [{ $ne: ['$__usageLatency', null] }, 1, 0] } },
-      cacheHits: { $sum: { $cond: [{ $eq: ['$__usageCacheHit', true] }, 1, 0] } },
-      cacheMisses: { $sum: { $cond: [{ $eq: ['$__usageCacheHit', false] }, 1, 0] } },
-      cacheRecords: { $sum: { $cond: [{ $in: ['$__usageCacheHit', [true, false]] }, 1, 0] } },
+    $facet: {
+      rows: [{
+        $group: {
+          _id: { model: { $ifNull: ['$__usageModel', 'unknown'] }, stage: '$__usageStage' },
+          ...usageCostAccumulators(),
+          latencyTotalMs: { $sum: { $ifNull: ['$__usageLatency', 0] } },
+          latencyRecords: { $sum: { $cond: [{ $ne: ['$__usageLatency', null] }, 1, 0] } },
+          cacheHits: { $sum: { $cond: [{ $eq: ['$__usageCacheHit', true] }, 1, 0] } },
+          cacheMisses: { $sum: { $cond: [{ $eq: ['$__usageCacheHit', false] }, 1, 0] } },
+          cacheRecords: { $sum: { $cond: [{ $in: ['$__usageCacheHit', [true, false]] }, 1, 0] } },
+        },
+      }],
+      dailyTrend: [
+        { $match: { __usageDate: { $ne: null } } },
+        {
+          $group: {
+            _id: {
+              date: { $dateToString: { format: '%Y-%m-%d', date: '$__usageDate', timezone: 'UTC' } },
+              model: { $ifNull: ['$__usageModel', 'unknown'] },
+            },
+            ...usageCostAccumulators(),
+          },
+        },
+      ],
     },
   },
 ];
+
+const estimateGroupCost = (modelName, group) => {
+  const pricedModel = String(modelName).toLowerCase().replace(/-\d{4}-\d{2}-\d{2}$/, '');
+  const rates = TOKEN_RATES_USD_PER_MILLION[pricedModel];
+  const explicitCost = group.costRecords > 0;
+  const estimatedCostUsd = explicitCost || (rates && group.tokenRecordsWithoutCost > 0)
+    ? group.costUsd + (rates && group.tokenRecordsWithoutCost > 0
+      ? ((Math.max(0, group.inputTokensWithoutCost - group.cachedTokensWithoutCost) * rates.input)
+        + (group.cachedTokensWithoutCost * rates.cachedInput)
+        + (group.outputTokensWithoutCost * rates.output)) / 1_000_000
+      : 0)
+    : null;
+
+  return { explicitCost, estimatedCostUsd };
+};
 
 const getUsageAnalytics = async ({ days = '30' } = {}) => {
   const dateFilter = days === 'all' ? {} : {
     __usageDate: { $gte: new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000) },
   };
   const collections = await Promise.all(Object.entries(PROMPT_COLLECTIONS).map(async ([feature, name]) => {
-    const groups = await getCollection(name).aggregate(buildUsagePipeline(dateFilter)).toArray();
-    return groups.map((group) => {
-      const model = String(group._id.model).toLowerCase();
-      const pricedModel = model.replace(/-\d{4}-\d{2}-\d{2}$/, '');
-      const rates = TOKEN_RATES_USD_PER_MILLION[pricedModel];
-      const explicitCost = group.costRecords > 0;
-      const estimatedCostUsd = explicitCost || (rates && group.tokenRecordsWithoutCost > 0)
-        ? group.costUsd + (rates && group.tokenRecordsWithoutCost > 0
-          ? ((Math.max(0, group.inputTokensWithoutCost - group.cachedTokensWithoutCost) * rates.input)
-            + (group.cachedTokensWithoutCost * rates.cachedInput)
-            + (group.outputTokensWithoutCost * rates.output)) / 1_000_000
-          : 0)
-        : null;
-
+    const [result = { rows: [], dailyTrend: [] }] = await getCollection(name).aggregate(buildUsagePipeline(dateFilter)).toArray();
+    const rows = result.rows.map((group) => {
+      const { explicitCost, estimatedCostUsd } = estimateGroupCost(group._id.model, group);
       return {
         feature,
         stage: group._id.stage,
@@ -126,9 +150,28 @@ const getUsageAnalytics = async ({ days = '30' } = {}) => {
         cacheHitRate: group.cacheRecords ? group.cacheHits / group.cacheRecords : null,
       };
     });
+    const dailyTrend = result.dailyTrend.map((group) => ({
+      date: group._id.date,
+      calls: group.calls,
+      estimatedCostUsd: estimateGroupCost(group._id.model, group).estimatedCostUsd,
+    }));
+    return { rows, dailyTrend };
   }));
 
-  const rows = collections.flat();
+  const rows = collections.flatMap((collection) => collection.rows);
+  const dailyGroups = new Map();
+  for (const item of collections.flatMap((collection) => collection.dailyTrend)) {
+    const current = dailyGroups.get(item.date) || { date: item.date, calls: 0, estimatedCostUsd: 0, costSamples: 0 };
+    current.calls += item.calls;
+    if (item.estimatedCostUsd !== null) {
+      current.estimatedCostUsd += item.estimatedCostUsd;
+      current.costSamples += 1;
+    }
+    dailyGroups.set(item.date, current);
+  }
+  const dailyTrend = [...dailyGroups.values()]
+    .map(({ date, calls, estimatedCostUsd, costSamples }) => ({ date, calls, estimatedCostUsd: costSamples ? estimatedCostUsd : null }))
+    .sort((a, b) => a.date.localeCompare(b.date));
   const total = (field) => rows.reduce((sum, row) => sum + (typeof row[field] === 'number' ? row[field] : 0), 0);
   const measurableCache = rows.filter((row) => row.cacheHits !== null);
   const cacheHits = measurableCache.reduce((sum, row) => sum + row.cacheHits, 0);
@@ -154,6 +197,7 @@ const getUsageAnalytics = async ({ days = '30' } = {}) => {
     latencySamples,
     costUnavailableCalls: rows.filter((row) => row.costSource === 'unavailable').reduce((sum, row) => sum + row.calls, 0),
     rows: rows.sort((a, b) => (b.estimatedCostUsd || 0) - (a.estimatedCostUsd || 0)),
+    dailyTrend,
   };
 };
 
