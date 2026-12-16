@@ -87,4 +87,33 @@ test('Admin Prompt APIs are protected, paginated, and report collection analytic
       response.body.data.collections.reduce((total, item) => total + item.total, 0)
     );
   });
+
+  await t.test('returns protected OpenAI usage metrics and validates the date range', async () => {
+    const missing = await request(app).get('/api/admin/prompt/usage?days=30');
+    assert.equal(missing.status, 401);
+
+    const invalidRange = await adminRequest('/api/admin/prompt/usage?days=365');
+    assert.equal(invalidRange.status, 400);
+
+    const response = await adminRequest('/api/admin/prompt/usage?days=all');
+    assert.equal(response.status, 200);
+    assert.equal(response.body.success, true);
+    assert.equal(response.body.data.days, 'all');
+    assert.equal(typeof response.body.data.totalCalls, 'number');
+    assert.ok(Array.isArray(response.body.data.rows));
+    assert.ok(Array.isArray(response.body.data.dailyTrend));
+    assert.deepEqual(response.body.data.dailyTrend, [...response.body.data.dailyTrend].sort((a, b) => a.date.localeCompare(b.date)));
+    assert.ok(response.body.data.dailyTrend.reduce((total, item) => total + item.calls, 0) <= response.body.data.totalCalls);
+    for (const item of response.body.data.dailyTrend) {
+      assert.match(item.date, /^\d{4}-\d{2}-\d{2}$/);
+      assert.equal(typeof item.calls, 'number');
+      assert.ok(item.estimatedCostUsd === null || typeof item.estimatedCostUsd === 'number');
+    }
+    for (const row of response.body.data.rows) {
+      assert.ok(['cloth', 'jewellery', 'tryon'].includes(row.feature));
+      assert.equal(typeof row.calls, 'number');
+      assert.ok(['recorded', 'estimated', 'unavailable'].includes(row.costSource));
+      assert.ok(row.estimatedCostUsd === null || typeof row.estimatedCostUsd === 'number');
+    }
+  });
 });
