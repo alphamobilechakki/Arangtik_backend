@@ -19,7 +19,12 @@ const TOKEN_RATES_USD_PER_MILLION = {
 
 const firstValue = (...fields) => ({ $ifNull: fields });
 const numericValue = (...fields) => ({
-  $convert: { input: firstValue(...fields), to: 'double', onError: null, onNull: null },
+  $convert: {
+    input: fields.length === 1 ? fields[0] : firstValue(...fields),
+    to: 'double',
+    onError: null,
+    onNull: null,
+  },
 });
 
 const usageCostAccumulators = () => ({
@@ -206,6 +211,464 @@ const getUsageAnalytics = async ({ days = '30' } = {}) => {
   };
 };
 
+const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 10 } = {}) => {
+  const now = new Date();
+  const dateFilter = days === 'all' ? {} : {
+    __imageDate: {
+      $gte: days === '1'
+        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+        : new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000),
+    },
+  };
+  const selectedCollections = Object.entries(PROMPT_COLLECTIONS)
+    .filter(([key]) => key === 'cloth' || key === 'jewellery' || key === 'tryon')
+    .filter(([key]) => feature === 'all' || key === feature);
+  const offset = (page - 1) * limit;
+  const recordLimit = offset + limit;
+
+  const results = await Promise.all(selectedCollections.map(async ([key, name]) => {
+    const collection = getCollection(name);
+    const pipeline = [
+      {
+        $addFields: {
+          __imageDate: {
+            $convert: {
+              input: firstValue('$created_at', '$createdAt', '$timestamp', '$date'),
+              to: 'date', onError: null, onNull: null,
+            },
+          },
+          __images: numericValue('$output_image_count', '$image_count'),
+          __estimatedCredits: numericValue('$estimated_credits'),
+          __chargedCredits: numericValue('$charged_credits'),
+          __costUsd: numericValue('$estimated_cost_usd'),
+          __promptCharacters: numericValue('$prompt_characters'),
+        },
+      },
+      {
+        $match: {
+          kind: 'generated',
+          ...(Object.keys(dateFilter).length ? { __imageDate: dateFilter.__imageDate } : {}),
+        },
+      },
+      {
+        $facet: {
+          totals: [{
+            $group: {
+              _id: null,
+              generatedItems: { $sum: 1 },
+              images: { $sum: { $ifNull: ['$__images', 1] } },
+              estimatedCredits: { $sum: { $ifNull: ['$__estimatedCredits', 0] } },
+              estimatedCreditItems: { $sum: { $cond: [{ $ne: ['$__estimatedCredits', null] }, 1, 0] } },
+              chargedCredits: { $sum: { $ifNull: ['$__chargedCredits', 0] } },
+              chargedCreditItems: { $sum: { $cond: [{ $ne: ['$__chargedCredits', null] }, 1, 0] } },
+              estimatedCostUsd: { $sum: { $ifNull: ['$__costUsd', 0] } },
+              costItems: { $sum: { $cond: [{ $ne: ['$__costUsd', null] }, { $ifNull: ['$__images', 1] }, 0] } },
+              costRecords: { $sum: { $cond: [{ $ne: ['$__costUsd', null] }, 1, 0] } },
+              promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
+              promptSamples: { $sum: { $cond: [{ $ne: ['$__promptCharacters', null] }, 1, 0] } },
+            },
+          }],
+          records: [
+            { $sort: { __imageDate: -1, _id: -1 } },
+            { $limit: recordLimit },
+            {
+              $project: {
+                _id: { $toString: '$_id' },
+                requestId: { $convert: { input: '$request_id', to: 'string', onError: null, onNull: null } },
+                jobKey: '$job_key',
+                itemKey: '$item_key',
+                feature: key,
+                category: { $ifNull: ['$category', 'unknown'] },
+                createdAt: '$__imageDate',
+                provider: firstValue('$generation_provider', '$source', 'unknown'),
+                model: firstValue('$generation_model', '$generation_model_id', '$model', 'unknown'),
+                prompt: firstValue('$submitted_prompt', '$prompt', '$plan_prompt', ''),
+                promptCharacters: '$__promptCharacters',
+                promptTokens: { $literal: null },
+                outputImages: { $ifNull: ['$__images', 1] },
+                referenceImages: '$reference_image_count',
+                estimatedCredits: '$__estimatedCredits',
+                chargedCredits: '$__chargedCredits',
+                creditsRefunded: '$credits_refunded',
+                costUnit: '$cost_unit',
+                estimatedCostUsd: '$__costUsd',
+                costSource: { $ifNull: ['$cost_source', 'unavailable'] },
+                requestedWidth: '$requested_width',
+                requestedHeight: '$requested_height',
+                nativeWidth: '$native_width',
+                nativeHeight: '$native_height',
+                generationParameters: '$generation_parameters',
+              },
+            },
+          ],
+          total: [{ $count: 'count' }],
+        },
+      },
+    ];
+    const [aggregate = {}] = await collection.aggregate(pipeline).toArray();
+    const total = aggregate.totals?.[0] || {};
+    return {
+      feature: key,
+      generatedItems: total.generatedItems || 0,
+      images: total.images || 0,
+      estimatedCredits: total.estimatedCreditItems ? total.estimatedCredits : null,
+      chargedCredits: total.chargedCreditItems ? total.chargedCredits : null,
+      estimatedCostUsd: total.costRecords ? total.estimatedCostUsd : null,
+      costImages: total.costItems || 0,
+      averageCostPerImageUsd: total.costItems ? total.estimatedCostUsd / total.costItems : null,
+      averagePromptCharacters: total.promptSamples ? total.promptCharacters / total.promptSamples : null,
+      promptCharactersTotal: total.promptCharacters || 0,
+      promptSamples: total.promptSamples || 0,
+      totalRecords: aggregate.total?.[0]?.count || 0,
+      records: aggregate.records || [],
+    };
+  }));
+
+  const features = results.map(({ records, totalRecords, ...summary }) => summary);
+  const records = results.flatMap((result) => result.records)
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .slice(offset, recordLimit);
+  const totalRecords = results.reduce((sum, result) => sum + result.totalRecords, 0);
+  const totalImages = features.reduce((sum, item) => sum + item.images, 0);
+  const costImages = features.reduce((sum, item) => sum + item.costImages, 0);
+  const knownCost = features.some((item) => item.estimatedCostUsd !== null);
+
+  return {
+    days,
+    feature,
+    generatedItems: features.reduce((sum, item) => sum + item.generatedItems, 0),
+    images: totalImages,
+    estimatedCredits: features.some((item) => item.estimatedCredits !== null)
+      ? features.reduce((sum, item) => sum + (item.estimatedCredits || 0), 0)
+      : null,
+    chargedCredits: features.some((item) => item.chargedCredits !== null)
+      ? features.reduce((sum, item) => sum + (item.chargedCredits || 0), 0)
+      : null,
+    estimatedCostUsd: knownCost
+      ? features.reduce((sum, item) => sum + (item.estimatedCostUsd || 0), 0)
+      : null,
+    costImages,
+    averageCostPerImageUsd: costImages
+      ? features.reduce((sum, item) => sum + (item.estimatedCostUsd || 0), 0) / costImages
+      : null,
+    averagePromptCharacters: features.reduce((sum, item) => sum + item.promptCharactersTotal, 0)
+      / (features.reduce((sum, item) => sum + item.promptSamples, 0) || 1),
+    features,
+    records,
+    pagination: { total: totalRecords, page, limit, totalPages: Math.ceil(totalRecords / limit) },
+  };
+};
+
+const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
+  const now = new Date();
+  const dateFilter = days === 'all' ? {} : {
+    __usageDate: {
+      $gte: days === '1'
+        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+        : new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000),
+    },
+  };
+
+  const features = await Promise.all(Object.entries(PROMPT_COLLECTIONS).map(async ([feature, name]) => {
+    const collection = getCollection(name);
+    const [result = {}] = await collection.aggregate([
+      {
+        $addFields: {
+          __usageDate: {
+            $convert: {
+              input: firstValue('$created_at', '$createdAt', '$timestamp', '$date'),
+              to: 'date', onError: null, onNull: null,
+            },
+          },
+          __sourceImages: numericValue('$source_image_count'),
+          __imageInputCount: numericValue('$image_input_count'),
+          __sourceImagesKnown: { $cond: [
+            { $or: [
+              { $ne: [numericValue('$source_image_count'), null] },
+              { $gt: [{ $ifNull: [numericValue('$image_input_count'), 0] }, 0] },
+            ] }, 1, 0,
+          ] },
+          __inputTokens: numericValue('$input_tokens'),
+          __outputTokens: numericValue('$output_tokens'),
+          __totalTokens: numericValue('$total_tokens'),
+          __cost: numericValue('$estimated_cost_usd'),
+          __promptCharacters: numericValue('$prompt_characters'),
+          __systemPromptCharacters: numericValue('$system_prompt_characters'),
+          __userPromptCharacters: numericValue('$user_prompt_characters'),
+          __model: firstValue('$response_model', '$model', 'unknown'),
+          __stage: firstValue('$stage', 'unknown'),
+          __sourceImageKey: firstValue('$source_image_key', null),
+        },
+      },
+      {
+        $addFields: {
+          __sourceImages: { $ifNull: [
+            '$__sourceImages',
+            { $cond: [{ $gt: [{ $ifNull: ['$__imageInputCount', 0] }, 0] }, '$__imageInputCount', 1] },
+          ] },
+          __systemPromptCharacters: { $ifNull: ['$__systemPromptCharacters', { $strLenCP: { $ifNull: ['$prompt', ''] } }] },
+          __userPromptCharacters: { $ifNull: ['$__userPromptCharacters', {
+            $reduce: {
+              input: { $cond: [{ $isArray: '$user_content' }, '$user_content', []] },
+              initialValue: 0,
+              in: { $add: ['$$value', { $cond: [
+                { $eq: ['$$this.type', 'text'] },
+                { $strLenCP: { $ifNull: ['$$this.text', ''] } },
+                0,
+              ] }] },
+            },
+          }] },
+        },
+      },
+      {
+        $addFields: {
+          __promptCharacters: { $ifNull: [
+            '$__promptCharacters',
+            { $add: ['$__systemPromptCharacters', '$__userPromptCharacters'] },
+          ] },
+        },
+      },
+      {
+        $match: {
+          kind: 'call',
+          provider: { $regex: /^openai$/i },
+          ...(Object.keys(dateFilter).length ? { __usageDate: dateFilter.__usageDate } : {}),
+        },
+      },
+      {
+        $facet: {
+          summary: [
+            {
+              $group: {
+                _id: { $ifNull: ['$request_id', '$_id'] },
+                calls: { $sum: 1 },
+                sourceImages: { $max: '$__sourceImages' },
+                sourceImageCountRecorded: { $max: '$__sourceImagesKnown' },
+                inputTokens: { $sum: { $ifNull: ['$__inputTokens', 0] } },
+                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__inputTokens', null] }, 1, 0] } },
+                outputTokens: { $sum: { $ifNull: ['$__outputTokens', 0] } },
+                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__outputTokens', null] }, 1, 0] } },
+                totalTokens: { $sum: { $ifNull: ['$__totalTokens', 0] } },
+                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$__totalTokens', null] }, 1, 0] } },
+                costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
+                costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
+                promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
+                sampleSystemPrompt: { $first: '$prompt' },
+                sampleUserContent: { $first: '$user_content' },
+                systemPromptCharacters: { $sum: { $ifNull: ['$__systemPromptCharacters', 0] } },
+                userPromptCharacters: { $sum: { $ifNull: ['$__userPromptCharacters', 0] } },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                requests: { $sum: 1 },
+                sourceImages: { $sum: '$sourceImages' },
+                requestsWithImageCount: { $sum: '$sourceImageCountRecorded' },
+                requestsWithoutImageCount: { $sum: { $subtract: [1, '$sourceImageCountRecorded'] } },
+                calls: { $sum: '$calls' },
+                inputTokens: { $sum: '$inputTokens' },
+                inputImagesMeasured: { $sum: { $cond: [{ $gt: ['$inputTokenCalls', 0] }, '$sourceImages', 0] } },
+                outputTokens: { $sum: '$outputTokens' },
+                outputImagesMeasured: { $sum: { $cond: [{ $gt: ['$outputTokenCalls', 0] }, '$sourceImages', 0] } },
+                totalTokens: { $sum: '$totalTokens' },
+                totalImagesMeasured: { $sum: { $cond: [{ $gt: ['$totalTokenCalls', 0] }, '$sourceImages', 0] } },
+                costUsd: { $sum: '$costUsd' },
+                costImagesMeasured: { $sum: { $cond: [{ $gt: ['$costCalls', 0] }, '$sourceImages', 0] } },
+                costCalls: { $sum: '$costCalls' },
+                promptCharacters: { $sum: '$promptCharacters' },
+                systemPromptCharacters: { $sum: '$systemPromptCharacters' },
+                userPromptCharacters: { $sum: '$userPromptCharacters' },
+              },
+            },
+          ],
+          stages: [
+            {
+              $group: {
+                _id: { request: { $ifNull: ['$request_id', '$_id'] }, stage: '$__stage' },
+                calls: { $sum: 1 },
+                sourceImages: { $max: '$__sourceImages' },
+                inputTokens: { $sum: { $ifNull: ['$__inputTokens', 0] } },
+                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__inputTokens', null] }, 1, 0] } },
+                outputTokens: { $sum: { $ifNull: ['$__outputTokens', 0] } },
+                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__outputTokens', null] }, 1, 0] } },
+                totalTokens: { $sum: { $ifNull: ['$__totalTokens', 0] } },
+                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$__totalTokens', null] }, 1, 0] } },
+                costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
+                costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
+                promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
+                sampleSystemPrompt: { $first: '$prompt' },
+                sampleUserContent: { $first: '$user_content' },
+              },
+            },
+            {
+              $group: {
+                _id: '$_id.stage',
+                requests: { $sum: 1 },
+                sourceImages: { $sum: '$sourceImages' },
+                calls: { $sum: '$calls' },
+                inputTokens: { $sum: '$inputTokens' },
+                inputImagesMeasured: { $sum: { $cond: [{ $gt: ['$inputTokenCalls', 0] }, '$sourceImages', 0] } },
+                outputTokens: { $sum: '$outputTokens' },
+                outputImagesMeasured: { $sum: { $cond: [{ $gt: ['$outputTokenCalls', 0] }, '$sourceImages', 0] } },
+                totalTokens: { $sum: '$totalTokens' },
+                totalImagesMeasured: { $sum: { $cond: [{ $gt: ['$totalTokenCalls', 0] }, '$sourceImages', 0] } },
+                costUsd: { $sum: '$costUsd' },
+                costImagesMeasured: { $sum: { $cond: [{ $gt: ['$costCalls', 0] }, '$sourceImages', 0] } },
+                costCalls: { $sum: '$costCalls' },
+                promptCharacters: { $sum: '$promptCharacters' },
+                sampleSystemPrompt: { $first: '$sampleSystemPrompt' },
+                sampleUserContent: { $first: '$sampleUserContent' },
+              },
+            },
+            { $sort: { requests: -1, _id: 1 } },
+          ],
+          items: [
+            { $match: { __sourceImageKey: { $type: 'string', $ne: '' } } },
+            {
+              $group: {
+                _id: { request: { $ifNull: ['$request_id', '$_id'] }, sourceImageKey: '$__sourceImageKey' },
+                requestId: { $first: { $convert: { input: '$request_id', to: 'string', onError: null, onNull: null } } },
+                sourceImageKey: { $first: '$__sourceImageKey' },
+                feature: { $first: feature },
+                date: { $max: '$__usageDate' },
+                promptCount: { $sum: 1 },
+                promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
+                inputTokens: { $sum: { $ifNull: ['$__inputTokens', 0] } },
+                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__inputTokens', null] }, 1, 0] } },
+                outputTokens: { $sum: { $ifNull: ['$__outputTokens', 0] } },
+                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__outputTokens', null] }, 1, 0] } },
+                totalTokens: { $sum: { $ifNull: ['$__totalTokens', 0] } },
+                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$__totalTokens', null] }, 1, 0] } },
+                costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
+                costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
+                stages: { $addToSet: '$__stage' },
+                sampleStage: { $first: '$__stage' },
+                sampleSystemPrompt: { $first: '$prompt' },
+                sampleUserContent: { $first: '$user_content' },
+              },
+            },
+            { $sort: { date: -1, promptCount: -1 } },
+            { $limit: 100 },
+          ],
+          calls: [
+            { $sort: { __usageDate: -1, _id: -1 } },
+            { $limit: 30 },
+            {
+              $project: {
+                _id: { $toString: '$_id' },
+                requestId: { $convert: { input: '$request_id', to: 'string', onError: null, onNull: null } },
+                feature,
+                date: '$__usageDate',
+                stage: '$__stage',
+                model: '$__model',
+                sourceImageCount: '$__sourceImages',
+                systemPromptCharacters: '$__systemPromptCharacters',
+                userPromptCharacters: '$__userPromptCharacters',
+                promptCharacters: '$__promptCharacters',
+                inputTokens: '$__inputTokens',
+                outputTokens: '$__outputTokens',
+                totalTokens: '$__totalTokens',
+                estimatedCostUsd: '$__cost',
+                prompt: 1,
+                userContent: '$user_content',
+              },
+            },
+          ],
+        },
+      },
+    ]).toArray();
+    const summary = result.summary?.[0] || {};
+    const images = summary.sourceImages || 0;
+    return {
+      feature,
+      requests: summary.requests || 0,
+      requestsWithImageCount: summary.requestsWithImageCount || 0,
+      requestsWithoutImageCount: summary.requestsWithoutImageCount || 0,
+      sourceImages: images,
+      calls: summary.calls || 0,
+      callsPerImage: images ? summary.calls / images : null,
+      inputTokens: summary.inputImagesMeasured ? summary.inputTokens : null,
+      inputTokensPerImage: summary.inputImagesMeasured ? summary.inputTokens / summary.inputImagesMeasured : null,
+      outputTokens: summary.outputImagesMeasured ? summary.outputTokens : null,
+      outputTokensPerImage: summary.outputImagesMeasured ? summary.outputTokens / summary.outputImagesMeasured : null,
+      totalTokens: summary.totalImagesMeasured ? summary.totalTokens : null,
+      totalTokensPerImage: summary.totalImagesMeasured ? summary.totalTokens / summary.totalImagesMeasured : null,
+      totalPromptCharacters: summary.promptCharacters || 0,
+      promptCharactersPerImage: images ? summary.promptCharacters / images : null,
+      promptCharactersPerCall: summary.calls ? summary.promptCharacters / summary.calls : null,
+      systemPromptCharactersPerImage: images ? summary.systemPromptCharacters / images : null,
+      userPromptCharactersPerImage: images ? summary.userPromptCharacters / images : null,
+      totalCostUsd: summary.costCalls ? summary.costUsd : null,
+      costImagesMeasured: summary.costImagesMeasured || 0,
+      costPerImageUsd: summary.costImagesMeasured ? summary.costUsd / summary.costImagesMeasured : null,
+      costPerCallUsd: summary.costCalls ? summary.costUsd / summary.costCalls : null,
+      costUnavailableCalls: Math.max(0, (summary.calls || 0) - (summary.costCalls || 0)),
+      items: (result.items || []).map((item) => ({
+        requestId: item.requestId,
+        sourceImageKey: item.sourceImageKey,
+        feature: item.feature,
+        date: item.date,
+        promptCount: item.promptCount || 0,
+        promptCharacters: item.promptCharacters || 0,
+        inputTokens: item.inputTokenCalls ? item.inputTokens : null,
+        outputTokens: item.outputTokenCalls ? item.outputTokens : null,
+        totalTokens: item.totalTokenCalls ? item.totalTokens : null,
+        totalCostUsd: item.costCalls ? item.costUsd : null,
+        costUnavailableCalls: Math.max(0, (item.promptCount || 0) - (item.costCalls || 0)),
+        stages: item.stages || [],
+        sampleStage: item.sampleStage || 'unknown',
+        sampleSystemPrompt: item.sampleSystemPrompt || '',
+        sampleUserContent: item.sampleUserContent || [],
+      })),
+      stages: (result.stages || []).map((stage) => ({
+        stage: stage._id || 'unknown',
+        requests: stage.requests || 0,
+        sourceImages: stage.sourceImages || 0,
+        calls: stage.calls || 0,
+        callsPerImage: stage.sourceImages ? stage.calls / stage.sourceImages : null,
+        inputTokensPerImage: stage.inputImagesMeasured ? stage.inputTokens / stage.inputImagesMeasured : null,
+        outputTokensPerImage: stage.outputImagesMeasured ? stage.outputTokens / stage.outputImagesMeasured : null,
+        totalTokensPerImage: stage.totalImagesMeasured ? stage.totalTokens / stage.totalImagesMeasured : null,
+        promptCharactersPerImage: stage.sourceImages ? stage.promptCharacters / stage.sourceImages : null,
+        costPerImageUsd: stage.costImagesMeasured ? stage.costUsd / stage.costImagesMeasured : null,
+        costPerCallUsd: stage.costCalls ? stage.costUsd / stage.costCalls : null,
+        costUnavailableCalls: Math.max(0, (stage.calls || 0) - (stage.costCalls || 0)),
+        sampleSystemPrompt: stage.sampleSystemPrompt || '',
+        sampleUserContent: stage.sampleUserContent || [],
+      })),
+      recentCalls: result.calls || [],
+    };
+  }));
+
+  const totals = features.reduce((sum, item) => ({
+    requests: sum.requests + item.requests,
+    sourceImages: sum.sourceImages + item.sourceImages,
+    requestsWithImageCount: sum.requestsWithImageCount + item.requestsWithImageCount,
+    requestsWithoutImageCount: sum.requestsWithoutImageCount + item.requestsWithoutImageCount,
+    calls: sum.calls + item.calls,
+    totalPromptCharacters: sum.totalPromptCharacters + item.totalPromptCharacters,
+    totalCostUsd: sum.totalCostUsd + (item.totalCostUsd || 0),
+    costImagesMeasured: sum.costImagesMeasured + item.costImagesMeasured,
+    totalTokens: sum.totalTokens + (item.totalTokens || 0),
+    tokenImagesMeasured: sum.tokenImagesMeasured + (item.totalTokensPerImage === null ? 0 : item.sourceImages),
+  }), { requests: 0, sourceImages: 0, requestsWithImageCount: 0, requestsWithoutImageCount: 0, calls: 0, totalPromptCharacters: 0, totalCostUsd: 0, costImagesMeasured: 0, totalTokens: 0, tokenImagesMeasured: 0 });
+  const recentCalls = features.flatMap(({ recentCalls: calls }) => calls)
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+    .slice(0, 30);
+
+  return {
+    days,
+    ...totals,
+    callsPerImage: totals.sourceImages ? totals.calls / totals.sourceImages : null,
+    totalTokensPerImage: totals.tokenImagesMeasured ? totals.totalTokens / totals.tokenImagesMeasured : null,
+    promptCharactersPerImage: totals.sourceImages ? totals.totalPromptCharacters / totals.sourceImages : null,
+    costPerImageUsd: totals.costImagesMeasured ? totals.totalCostUsd / totals.costImagesMeasured : null,
+    features,
+    recentCalls,
+  };
+};
+
 const parsePagination = ({ page = 1, limit = 20 } = {}) => {
   const parsedPage = Number(page);
   const parsedLimit = Number(limit);
@@ -270,4 +733,4 @@ const getAnalytics = async () => {
   };
 };
 
-module.exports = { getPromptRecords, getAnalytics, getUsageAnalytics };
+module.exports = { getPromptRecords, getAnalytics, getUsageAnalytics, getImageUsage, getOpenAiPerImageUsage };
