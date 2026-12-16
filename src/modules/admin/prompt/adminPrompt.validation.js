@@ -18,8 +18,8 @@ const validatePagination = (req, res, next) => {
 
 const validateUsageRange = (req, res, next) => {
   const { days = '30' } = req.query;
-  if (!['7', '30', '90', 'all'].includes(String(days))) {
-    throw new ApiError(400, 'days must be one of 7, 30, 90, or all');
+  if (!['1', '7', '30', '90', 'all'].includes(String(days))) {
+    throw new ApiError(400, 'days must be one of 1, 7, 30, 90, or all');
   }
   req.query.days = String(days);
   next();

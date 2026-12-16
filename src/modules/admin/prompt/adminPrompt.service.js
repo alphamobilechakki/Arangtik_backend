@@ -127,8 +127,13 @@ const estimateGroupCost = (modelName, group) => {
 };
 
 const getUsageAnalytics = async ({ days = '30' } = {}) => {
+  const now = new Date();
   const dateFilter = days === 'all' ? {} : {
-    __usageDate: { $gte: new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000) },
+    __usageDate: {
+      $gte: days === '1'
+        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+        : new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000),
+    },
   };
   const collections = await Promise.all(Object.entries(PROMPT_COLLECTIONS).map(async ([feature, name]) => {
     const [result = { rows: [], dailyTrend: [] }] = await getCollection(name).aggregate(buildUsagePipeline(dateFilter)).toArray();
