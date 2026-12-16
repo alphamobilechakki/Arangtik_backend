@@ -191,7 +191,7 @@ class GooglePurchaseService {
     try {
       purchase = await purchaseService.createPending({
         userId, productType: 'coin_pack', productRef: pkg._id,
-        productSnapshot: { name: pkg.name, coins: pkg.coins, bonusCoins: pkg.bonusCoins || 0, totalCoins: pkg.coins + (pkg.bonusCoins || 0) },
+        productSnapshot: { name: pkg.name, coins: pkg.coins, totalCoins: pkg.coins },
         provider: 'google', platform: 'android', providerProductId: product.coinPackage.platforms.android.productId,
         providerOrderId: orderId, providerTransactionId: orderId, providerPurchaseTokenHash: tokenHash,
         environment, amountPaid: price, currency, purchasedAt: asDate(details.purchaseTimeMillis),
@@ -206,9 +206,9 @@ class GooglePurchaseService {
       let coinPurchase = await CoinPurchase.findOne({ paymentOrderId, userId });
       if (!coinPurchase) coinPurchase = await CoinPurchase.create({
         userId, packageId: pkg._id,
-        packageSnapshot: { name: pkg.name, coins: pkg.coins, bonusCoins: pkg.bonusCoins || 0, price, currency, description: pkg.description || '' },
-        amount: price, currency, purchasedCoins: pkg.coins, bonusCoins: pkg.bonusCoins || 0,
-        totalCoins: pkg.coins + (pkg.bonusCoins || 0), paymentOrderId, paymentId: orderId, paymentStatus: 'pending',
+        packageSnapshot: { name: pkg.name, coins: pkg.coins, price, currency, description: pkg.description || '' },
+        amount: price, currency, purchasedCoins: pkg.coins,
+        totalCoins: pkg.coins, paymentOrderId, paymentId: orderId, paymentStatus: 'pending',
       });
       purchase.linkedCoinPurchaseId = coinPurchase._id;
       await purchase.save();

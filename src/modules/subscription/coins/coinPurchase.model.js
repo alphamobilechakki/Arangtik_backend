@@ -11,10 +11,6 @@ const packageSnapshotSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
-    bonusCoins: {
-      type: Number,
-      default: 0,
-    },
     price: {
       type: Number,
       default: 0,
@@ -69,12 +65,6 @@ const coinPurchaseSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Purchased coins amount is required'],
       min: [1, 'Purchased coins must be at least 1'],
-    },
-
-    bonusCoins: {
-      type: Number,
-      default: 0,
-      min: [0, 'Bonus coins cannot be negative'],
     },
 
     totalCoins: {

@@ -27,7 +27,7 @@ class CoinPackageService {
    * Create a new coin package
    */
   async createCoinPackage(payload = {}) {
-    const { name, coins, bonusCoins, description, platforms } = payload;
+    const { name, coins, description, platforms } = payload;
     const trimmedName = String(name).trim();
 
     // Check for duplicate name (case-insensitive)
@@ -44,7 +44,6 @@ class CoinPackageService {
     const coinPackage = await CoinPackage.create({
       name: trimmedName,
       coins: Number(coins),
-      bonusCoins: bonusCoins !== undefined && bonusCoins !== null ? Number(bonusCoins) : 0,
       description: description || '',
       platforms: platforms || {},
     });
@@ -124,7 +123,7 @@ class CoinPackageService {
    */
   async updateCoinPackage(id, payload = {}) {
     const coinPackage = await this.getCoinPackageById(id);
-    const { name, coins, bonusCoins, description, platforms } = payload;
+    const { name, coins, description, platforms } = payload;
 
     if (platforms !== undefined) {
       await this.validatePlatformProductIds(platforms, id);
@@ -146,10 +145,6 @@ class CoinPackageService {
 
     if (coins !== undefined) {
       coinPackage.coins = Number(coins);
-    }
-
-    if (bonusCoins !== undefined) {
-      coinPackage.bonusCoins = Number(bonusCoins);
     }
 
     if (description !== undefined) {

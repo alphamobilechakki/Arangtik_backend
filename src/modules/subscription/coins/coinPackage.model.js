@@ -23,11 +23,6 @@ const coinPackageSchema = new mongoose.Schema(
       min: [1, 'Coins must be a positive integer'],
     },
 
-    bonusCoins: {
-      type: Number,
-      default: 0,
-      min: [0, 'Bonus coins cannot be negative'],
-    },
 
     platforms: {
       android: { type: PlatformProductSchema, default: () => ({}) },

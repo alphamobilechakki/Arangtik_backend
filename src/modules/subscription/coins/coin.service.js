@@ -108,7 +108,6 @@ class CoinService {
           packageId: String(pkg._id),
           packageName: pkg.name,
           coins: String(pkg.coins),
-          bonusCoins: String(pkg.bonusCoins || 0),
           type: 'coin_package_purchase',
         },
       });
@@ -123,7 +122,7 @@ class CoinService {
       throw new ApiError(500, `Payment gateway error: ${rzpDescription}`);
     }
 
-    const totalCoins = pkg.coins + (pkg.bonusCoins || 0);
+    const totalCoins = pkg.coins;
 
     // Create pending purchase record
     const purchase = await CoinPurchase.create({
@@ -132,7 +131,6 @@ class CoinService {
       packageSnapshot: {
         name: pkg.name,
         coins: pkg.coins,
-        bonusCoins: pkg.bonusCoins || 0,
         price: pkgPrice,
         currency: pkgCurrency,
         description: pkg.description || '',
@@ -140,7 +138,6 @@ class CoinService {
       amount: pkgPrice,
       currency: pkgCurrency,
       purchasedCoins: pkg.coins,
-      bonusCoins: pkg.bonusCoins || 0,
       totalCoins,
       paymentOrderId: order.id,
       paymentStatus: 'pending',
@@ -153,7 +150,6 @@ class CoinService {
       productSnapshot: {
         name: pkg.name,
         coins: pkg.coins,
-        bonusCoins: pkg.bonusCoins || 0,
         totalCoins,
       },
       provider: 'razorpay',
@@ -175,7 +171,6 @@ class CoinService {
         id: pkg._id,
         name: pkg.name,
         coins: pkg.coins,
-        bonusCoins: pkg.bonusCoins || 0,
         totalCoins,
         price: pkgPrice,
         currency: pkgCurrency,
@@ -246,7 +241,6 @@ class CoinService {
             paymentOrderId: orderId,
             paymentId: pmtId,
             purchasedCoins: completedPurchase.purchasedCoins,
-            bonusCoins: completedPurchase.bonusCoins,
             amountPaid: completedPurchase.amount,
           },
         });
@@ -324,7 +318,6 @@ class CoinService {
         paymentOrderId: orderId,
         paymentId: pmtId,
         purchasedCoins: updatedPurchase.purchasedCoins,
-        bonusCoins: updatedPurchase.bonusCoins,
         amountPaid: updatedPurchase.amount,
         balanceAfter: updatedUser.wallet,
       },

@@ -232,16 +232,15 @@ class ApplePurchaseService {
       };
     } else {
       const pkg = product.coinPackage;
-      const totalCoins = pkg.coins + (pkg.bonusCoins || 0);
+      const totalCoins = pkg.coins;
       const packageSnapshot = {
         name: pkg.name,
         coins: pkg.coins,
-        bonusCoins: pkg.bonusCoins || 0,
         price: amountPaid || pkg.platforms?.ios?.price || 0,
         currency: transaction.currency || pkg.platforms?.ios?.currency || 'INR',
         description: pkg.description || '',
       };
-      productSnapshot = { name: pkg.name, coins: pkg.coins, bonusCoins: pkg.bonusCoins || 0, totalCoins };
+      productSnapshot = { name: pkg.name, coins: pkg.coins, totalCoins };
     }
 
     let digitalPurchase;
@@ -317,7 +316,7 @@ class ApplePurchaseService {
       digitalPurchase.linkedSubscriptionId = subscription._id;
     } else {
       const pkg = product.coinPackage;
-      const totalCoins = pkg.coins + (pkg.bonusCoins || 0);
+      const totalCoins = pkg.coins;
       const paymentOrderId = `apple_${environment}_${transaction.transactionId}`;
       let coinPurchase = await CoinPurchase.findOne({ paymentOrderId, userId });
       if (!coinPurchase) {
@@ -328,7 +327,6 @@ class ApplePurchaseService {
             packageSnapshot: {
               name: pkg.name,
               coins: pkg.coins,
-              bonusCoins: pkg.bonusCoins || 0,
               price: amountPaid || pkg.platforms?.ios?.price || 0,
               currency: transaction.currency || pkg.platforms?.ios?.currency || 'INR',
               description: pkg.description || '',
@@ -336,7 +334,6 @@ class ApplePurchaseService {
             amount: amountPaid || pkg.platforms?.ios?.price || 0,
             currency: transaction.currency || pkg.platforms?.ios?.currency || 'INR',
             purchasedCoins: pkg.coins,
-            bonusCoins: pkg.bonusCoins || 0,
             totalCoins,
             paymentOrderId,
             paymentId: String(transaction.transactionId),

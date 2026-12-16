@@ -26,7 +26,7 @@ const validatePlatforms = (platforms) => {
 };
 
 const validateCreateCoinPackage = (req, res, next) => {
-  const { name, coins, bonusCoins } = req.body;
+  const { name, coins } = req.body;
 
   if (!name || typeof name !== 'string' || !name.trim()) {
     return next(new ApiError(400, 'Package name is required'));
@@ -39,12 +39,6 @@ const validateCreateCoinPackage = (req, res, next) => {
     return next(new ApiError(400, 'Coins must be a positive integer'));
   }
 
-  if (bonusCoins !== undefined && bonusCoins !== null) {
-    if (!Number.isInteger(Number(bonusCoins)) || Number(bonusCoins) < 0) {
-      return next(new ApiError(400, 'Bonus coins must be a non-negative integer'));
-    }
-  }
-
   const platformError = validatePlatforms(req.body.platforms);
   if (platformError) return next(new ApiError(400, platformError));
 
@@ -52,7 +46,7 @@ const validateCreateCoinPackage = (req, res, next) => {
 };
 
 const validateUpdateCoinPackage = (req, res, next) => {
-  const { name, coins, bonusCoins } = req.body;
+  const { name, coins } = req.body;
 
   if (name !== undefined) {
     if (typeof name !== 'string' || !name.trim()) {
@@ -63,12 +57,6 @@ const validateUpdateCoinPackage = (req, res, next) => {
   if (coins !== undefined) {
     if (!Number.isInteger(Number(coins)) || Number(coins) < 1) {
       return next(new ApiError(400, 'Coins must be a positive integer'));
-    }
-  }
-
-  if (bonusCoins !== undefined && bonusCoins !== null) {
-    if (!Number.isInteger(Number(bonusCoins)) || Number(bonusCoins) < 0) {
-      return next(new ApiError(400, 'Bonus coins must be a non-negative integer'));
     }
   }
 

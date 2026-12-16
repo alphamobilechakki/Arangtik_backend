@@ -75,7 +75,6 @@ class PurchaseFulfillmentService {
         digitalPurchaseId: String(purchase._id),
         providerTransactionId: purchase.providerTransactionId,
         purchasedCoins: purchase.productSnapshot.coins,
-        bonusCoins: purchase.productSnapshot.bonusCoins,
         amountPaid: purchase.amountPaid,
       },
     });
