@@ -92,22 +92,25 @@ const remove = async (id) => {
   return pose;
 };
 
+const chooseRandomPose = async (filter) => {
+  const [candidate] = await Pose.aggregate([
+    { $match: filter },
+    { $sample: { size: 1 } },
+    { $project: { _id: 1 } },
+  ]);
+  if (!candidate) return null;
+  return Pose.findByIdAndUpdate(candidate._id, { $set: { lastUsedAt: new Date() } }, { new: true });
+};
+
 const chooseForCategory = async (category) => {
-  const pose = await Pose.findOneAndUpdate(
-    { category, isActive: true }, { $set: { lastUsedAt: new Date() } },
-    { new: true, sort: { lastUsedAt: 1, createdAt: 1 } },
-  );
-  return pose;
+  return chooseRandomPose({ category, isActive: true });
 };
 
 const chooseForClothCategory = async (clothCategoryId, legacyCategory) => {
   if (clothCategoryId) {
     const category = await ClothCategory.findOne({ _id: clothCategoryId, isActive: true }).select('_id');
     if (category) {
-      const pose = await Pose.findOneAndUpdate(
-        { clothCategoryId: category._id, isActive: true }, { $set: { lastUsedAt: new Date() } },
-        { new: true, sort: { lastUsedAt: 1, createdAt: 1 } },
-      );
+      const pose = await chooseRandomPose({ clothCategoryId: category._id, isActive: true });
       if (pose) return pose;
     }
   }
