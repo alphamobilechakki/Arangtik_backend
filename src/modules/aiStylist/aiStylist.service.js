@@ -6,6 +6,7 @@ const Event = require('../event/event.model');
 const ApiError = require('../../utils/apiError');
 const coinService = require('../subscription/coins/coin.service');
 const { enqueueAiStylistJob } = require('../../queues/aiStylist/aiStylist.queue');
+const poseService = require('../admin/pose/adminPose.service');
 
 const TOP_CATEGORIES = ['UPPER_WEAR', 'FULL_BODY', 'OUTERWEAR', 'ONE_PIECE'];
 const BOTTOM_CATEGORIES = ['LOWER_WEAR'];
@@ -55,7 +56,22 @@ const resolveWardrobeGarment = async (itemId, userId, allowedCategories, label) 
   if (!imageUrl) {
     throw new ApiError(400, `${label} has no image available`);
   }
-  return imageUrl;
+  return {
+    imageUrl, name: item.name, category: item.category, subCategory: item.subCategory,
+    type: item.type, clothCategoryId: item.clothCategoryId,
+    clothCategoryMatchStatus: item.attributes?.get?.('clothCategoryMatchStatus')
+      || item.attributes?.clothCategoryMatchStatus || '',
+  };
+};
+
+const resolvePoseCategory = (garments) => {
+  const text = garments.map((item) => [item.name, item.category, item.subCategory, item.type].filter(Boolean).join(' ')).join(' ').toLowerCase();
+  if (/\b(saree|sari)\b/.test(text)) return 'SAREE';
+  if (/\blehenga\b/.test(text)) return 'LEHENGA';
+  if (/\b(kurta|kurti)\b/.test(text)) return 'KURTA';
+  if (/\b(formal|office|business|blazer|suit)\b/.test(text)) return 'FORMAL';
+  if (/\b(western|jeans?|gown|skirt|t-?shirt|dress)\b/.test(text)) return 'WESTERN';
+  return 'NORMAL';
 };
 
 /**
@@ -97,12 +113,25 @@ const generateLook = async (userId, payload) => {
 
   // 4. Validate garments & collect image URLs
   const garmentUrls = [];
+  const selectedGarments = [];
   if (topWearId) {
-    garmentUrls.push(await resolveWardrobeGarment(topWearId, userId, TOP_CATEGORIES, 'Top Wear'));
+    const garment = await resolveWardrobeGarment(topWearId, userId, TOP_CATEGORIES, 'Top Wear');
+    selectedGarments.push(garment);
+    garmentUrls.push(garment.imageUrl);
   }
   if (bottomWearId) {
-    garmentUrls.push(await resolveWardrobeGarment(bottomWearId, userId, BOTTOM_CATEGORIES, 'Bottom Wear'));
+    const garment = await resolveWardrobeGarment(bottomWearId, userId, BOTTOM_CATEGORIES, 'Bottom Wear');
+    selectedGarments.push(garment);
+    garmentUrls.push(garment.imageUrl);
   }
+
+  const poseCategory = resolvePoseCategory(selectedGarments);
+  const poseCategoryId = selectedGarments.find((garment) => garment.clothCategoryId)?.clothCategoryId;
+  const hasUnmatchedCategory = selectedGarments.some((garment) =>
+    garment.clothCategoryMatchStatus === 'UNMATCHED' && !garment.clothCategoryId);
+  const selectedPose = await poseService.chooseForClothCategory(
+    poseCategoryId, hasUnmatchedCategory && !poseCategoryId ? null : poseCategory,
+  );
 
   // 5. Validate jewellery items & append their images to garments list
   if (jewelleryIds.length > 0) {
@@ -159,6 +188,8 @@ const generateLook = async (userId, payload) => {
     posePreference: posePreference || payload.pose_preference,
     quality,
     customPrompt: customPrompt || payload.custom_prompt,
+    poseUrl: selectedPose?.imageUrl || '',
+    posePrompt: selectedPose?.prompt || '',
     seed,
     });
   } catch (err) {

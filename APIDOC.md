@@ -2,6 +2,8 @@
 
 Welcome to the **Arangtik REST API** documentation. This document details the endpoints, authentication flow, headers, request parameters, status codes, and exact request-response cycles verified through live integration testing.
 
+Pose catalog admin endpoints and the Python pose-analysis contract are documented in [POSE_MANAGEMENT_API.md](./POSE_MANAGEMENT_API.md).
+
 ---
 
 ## 1. General Architecture & Standards

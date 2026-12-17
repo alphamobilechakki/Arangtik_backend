@@ -134,5 +134,6 @@ module.exports = {
   // Python Virtual Try-On Service (AI Stylist)
   PYTHON_TRYON_URL: process.env.PYTHON_TRYON_URL || 'http://127.0.0.1:8000',
   PYTHON_TRYON_TIMEOUT_MS: parseInt(process.env.PYTHON_TRYON_TIMEOUT_MS, 10) || 300000,
+  POSE_MANAGEMENT_API_KEY: process.env.POSE_MANAGEMENT_API_KEY || '',
   AI_STYLIST_CONCURRENCY: parseInt(process.env.AI_STYLIST_CONCURRENCY, 10) || 2,
 };

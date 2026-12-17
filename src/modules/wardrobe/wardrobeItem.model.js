@@ -72,6 +72,12 @@ const WardrobeItemSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    clothCategoryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ClothCategory',
+      default: null,
+      index: true,
+    },
     subCategory: {
       type: String,
       trim: true,

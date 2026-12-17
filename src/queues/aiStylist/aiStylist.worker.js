@@ -29,7 +29,7 @@ const emitLookStatus = (userId, payload) => {
 const processAiStylistJob = async (job) => {
   const {
     lookId, userId, avatarUrl, garmentUrls, occasion, maxCombinations,
-    photographyStyle, posePreference, quality, customPrompt, seed,
+    photographyStyle, posePreference, quality, customPrompt, seed, poseUrl, posePrompt,
   } = job.data;
 
   await AiLook.findByIdAndUpdate(lookId, { status: 'PROCESSING' });
@@ -46,6 +46,8 @@ const processAiStylistJob = async (job) => {
       posePreference,
       quality,
       customPrompt,
+      poseUrl,
+      posePrompt,
       seed,
       outputSubDir: 'ai-stylist',
       outputFilenamePrefix: `look_${lookId}`,

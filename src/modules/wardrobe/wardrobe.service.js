@@ -2,6 +2,7 @@ const fs = require('fs');
 const mongoose = require('mongoose');
 const Wardrobe = require('./wardrobe.model');
 const WardrobeItem = require('./wardrobeItem.model');
+const clothCategoryService = require('../admin/clothCategory/clothCategory.service');
 const ApiError = require('../../utils/apiError');
 const clothAnalysisService = require('../clothAnalysis/clothAnalysis.service');
 const { formatUploadUrl } = require('../../utils/url.util');
@@ -452,7 +453,7 @@ const addItem = async (userId, itemData, file = null) => {
 
   // Auto-fill core required fields if missing
   const name = itemData.name || autoFilledFields.name || (file ? 'Dress Item' : '');
-  const category = itemData.category || autoFilledFields.category || (file ? 'UPPER_WEAR' : '');
+  let category = itemData.category || autoFilledFields.category || (file ? 'UPPER_WEAR' : '');
 
   if (!name || !category) {
     throw new ApiError(
@@ -516,6 +517,12 @@ const addItem = async (userId, itemData, file = null) => {
     ...(autoFilledFields.attributes || {}),
     ...rawAttributes,
   };
+  const matchedClothCategory = await clothCategoryService.matchForGarment({
+    name, subCategory, category, tags,
+  });
+  if (matchedClothCategory) category = matchedClothCategory.tryOnRole;
+  attributes.clothCategoryMatchStatus = matchedClothCategory ? 'MATCHED' : 'UNMATCHED';
+  attributes.clothCategoryMatchValue = matchedClothCategory?.name || subCategory || name;
 
   const sourceType =
     itemData.sourceType || (file ? 'CAMERA_CAPTURE' : 'MANUAL_UPLOAD');
@@ -655,6 +662,7 @@ const addItem = async (userId, itemData, file = null) => {
     wardrobeId: finalWardrobeId || null,
     name,
     category,
+    clothCategoryId: matchedClothCategory?._id || null,
     subCategory,
     type,
     color,
@@ -852,7 +860,7 @@ const getAllItems = async (userId, queryParams = {}) => {
   const skip = (pageNumber - 1) * limitNumber;
 
   const [items, totalItems] = await Promise.all([
-    WardrobeItem.find(filter).sort(sortOption).skip(skip).limit(limitNumber),
+    WardrobeItem.find(filter).populate('clothCategoryId', 'name slug tryOnRole').sort(sortOption).skip(skip).limit(limitNumber),
     WardrobeItem.countDocuments(filter),
   ]);
 
@@ -877,7 +885,7 @@ const getItemById = async (userId, itemId) => {
     throw new ApiError(400, 'Invalid wardrobe item ID');
   }
 
-  const item = await WardrobeItem.findById(itemId);
+  const item = await WardrobeItem.findById(itemId).populate('clothCategoryId', 'name slug tryOnRole');
 
   if (!item) {
     throw new ApiError(404, 'Wardrobe item not found');

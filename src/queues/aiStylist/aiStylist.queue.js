@@ -18,7 +18,7 @@ const aiStylistQueue = createQueue(AI_STYLIST_QUEUE_NAME, {
 const enqueueAiStylistJob = async (payload) => {
   const {
     lookId, userId, avatarUrl, garmentUrls, occasion, maxCombinations,
-    photographyStyle, posePreference, quality, customPrompt, seed,
+    photographyStyle, posePreference, quality, customPrompt, seed, poseUrl, posePrompt,
   } = payload;
 
   const job = await aiStylistQueue.add(
@@ -34,6 +34,8 @@ const enqueueAiStylistJob = async (payload) => {
       posePreference: posePreference || 'auto',
       quality: quality || 'auto',
       customPrompt: customPrompt || '',
+      poseUrl: poseUrl || '',
+      posePrompt: posePrompt || '',
       ...(seed !== undefined && seed !== null ? { seed: Number(seed) } : {}),
     },
     {

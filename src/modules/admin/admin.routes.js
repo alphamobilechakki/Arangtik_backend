@@ -19,6 +19,8 @@ const jewelleryCategoryRoutes = require('../jewellery/category/jewelleryCategory
 const adminJewelleryRoutes = require('./jewellery/adminJewellery.routes');
 const adminEventRoutes = require('./event/adminEvent.routes');
 const adminPromptRoutes = require('./prompt/adminPrompt.routes');
+const adminPoseRoutes = require('./pose/adminPose.routes');
+const adminClothCategoryRoutes = require('./clothCategory/adminClothCategory.routes');
 
 // ── Vendor & Order Management ──────────────────────────────
 const adminVendorRoutes = require('./vendor/adminVendor.routes');
@@ -47,6 +49,8 @@ router.use('/jewellery-categories', jewelleryCategoryRoutes);
 router.use('/jewellery', adminJewelleryRoutes);
 router.use('/events', adminEventRoutes);
 router.use('/prompt', adminPromptRoutes);
+router.use('/poses', adminPoseRoutes);
+router.use('/cloth-categories', adminClothCategoryRoutes);
 router.use('/event-types', adminEventRoutes.eventTypeRouter);
 
 // ── Business Management Routes ──────────────────────────────

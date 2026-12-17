@@ -4,6 +4,7 @@ const axios = require('axios');
 const FormData = require('form-data');
 const { formatUploadUrl } = require('./url.util');
 const env = require('../config/env.config');
+const { POSE_MANAGEMENT_API_KEY } = env;
 
 const PYTHON_TRYON_TIMEOUT_MS = parseInt(process.env.PYTHON_TRYON_TIMEOUT_MS, 10) || 300_000;
 
@@ -61,6 +62,8 @@ const runPythonVirtualTryon = async ({
   posePreference = 'auto',
   quality = 'auto',
   customPrompt = '',
+  poseUrl = '',
+  posePrompt = '',
   seed,
   outputSubDir = 'ai-stylist',
   outputFilenamePrefix = 'look',
@@ -70,6 +73,10 @@ const runPythonVirtualTryon = async ({
   const form = new FormData();
 
   await appendImageToForm(form, 'avatar', avatarUrl, 'avatar.jpg');
+  if (poseUrl && posePrompt) {
+    await appendImageToForm(form, 'pose', poseUrl, 'saved_pose.jpg');
+    form.append('pose_prompt', String(posePrompt));
+  }
 
   for (let i = 0; i < garmentUrls.length; i += 1) {
     await appendImageToForm(form, 'garments', garmentUrls[i], `garment_${i}.jpg`);
@@ -89,7 +96,12 @@ const runPythonVirtualTryon = async ({
   }
 
   const tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
-    headers: form.getHeaders(),
+    headers: {
+      ...form.getHeaders(),
+      ...(poseUrl && posePrompt && POSE_MANAGEMENT_API_KEY
+        ? { 'x-pose-management-key': POSE_MANAGEMENT_API_KEY }
+        : {}),
+    },
     timeout: PYTHON_TRYON_TIMEOUT_MS,
   });
 

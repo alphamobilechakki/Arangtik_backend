@@ -4,6 +4,7 @@ const sharp = require('sharp');
 const crypto = require('crypto');
 const Wardrobe = require('../wardrobe/wardrobe.model');
 const WardrobeItem = require('../wardrobe/wardrobeItem.model');
+const clothCategoryService = require('../admin/clothCategory/clothCategory.service');
 const ApiError = require('../../utils/apiError');
 const aiVisionService = require('./aiVision.service');
 const { formatUploadUrl } = require('../../utils/url.util');
@@ -407,8 +408,20 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
     }
 
     const finalName = options.name || primaryGarment.title || aiAttributes.name || 'Dress Item';
-    const finalCategory = options.category || primaryGarment.category || aiAttributes.category || 'UPPER_WEAR';
     const finalSubCategory = options.subCategory || aiAttributes.subCategory || '';
+    const matchedClothCategory = await clothCategoryService.matchForGarment({
+      name: finalName,
+      subCategory: finalSubCategory,
+      category: primaryGarment.category || aiAttributes.category,
+      tags: aiAttributes.tags,
+    });
+    const finalCategory = matchedClothCategory?.tryOnRole
+      || options.category
+      || mapAiCategoryToDbCategory(primaryGarment.category)
+      || primaryGarment.category
+      || mapAiCategoryToDbCategory(aiAttributes.category)
+      || aiAttributes.category
+      || 'UPPER_WEAR';
     const finalColor = options.color || aiAttributes.color || aiAttributes.attributes?.primaryColor || '';
     const primaryImgUrl = primaryGarment.url || originalImageUrl;
 
@@ -428,7 +441,12 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
       season: options.season || aiAttributes.attributes?.seasons || ['ALL_SEASON'],
       style: options.style || aiAttributes.attributes?.styleAesthetic || 'CASUAL',
       tags: options.tags || aiAttributes.tags || [],
-      attributes: aiAttributes.attributes || {},
+      clothCategoryId: matchedClothCategory?._id || null,
+      attributes: {
+        ...(aiAttributes.attributes || {}),
+        clothCategoryMatchStatus: matchedClothCategory ? 'MATCHED' : 'UNMATCHED',
+        clothCategoryMatchValue: matchedClothCategory?.name || finalSubCategory || finalName,
+      },
       images: [
         {
           url: primaryImgUrl,
@@ -454,12 +472,19 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
         const extraGarment = processedGarments[idx];
         try {
           const extraAi = await aiVisionService.analyzeSingleClothWithGemini(extraGarment.localPath || file.path);
+          const extraSubCategory = extraAi.subCategory || '';
+          const extraName = extraGarment.title || extraAi.name || 'Dress Item';
+          const extraClothCategory = await clothCategoryService.matchForGarment({
+            name: extraName, subCategory: extraSubCategory,
+            category: extraGarment.category || extraAi.category, tags: extraAi.tags,
+          });
           await WardrobeItem.create({
             userId,
             wardrobeId: targetWardrobeId,
-            name: extraGarment.title || extraAi.name || 'Dress Item',
-            category: extraGarment.category || extraAi.category || (extraGarment.garmentType === 'lower_wear' ? 'LOWER_WEAR' : 'UPPER_WEAR'),
-            subCategory: extraAi.subCategory || '',
+            name: extraName,
+            category: extraClothCategory?.tryOnRole || options.category || mapAiCategoryToDbCategory(extraGarment.category || extraAi.category) || extraGarment.category || extraAi.category || (extraGarment.garmentType === 'lower_wear' ? 'LOWER_WEAR' : 'UPPER_WEAR'),
+            clothCategoryId: extraClothCategory?._id || null,
+            subCategory: extraSubCategory,
             color: extraAi.color || '',
             pattern: extraAi.attributes?.pattern || 'SOLID',
             fabric: extraAi.attributes?.fabric || 'COTTON',
@@ -471,7 +496,11 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
             season: extraAi.attributes?.seasons || ['ALL_SEASON'],
             style: extraAi.attributes?.styleAesthetic || 'CASUAL',
             tags: extraAi.tags || [],
-            attributes: extraAi.attributes || {},
+            attributes: {
+              ...(extraAi.attributes || {}),
+              clothCategoryMatchStatus: extraClothCategory ? 'MATCHED' : 'UNMATCHED',
+              clothCategoryMatchValue: extraClothCategory?.name || extraSubCategory || extraName,
+            },
             images: [
               {
                 url: extraGarment.url || originalImageUrl,
