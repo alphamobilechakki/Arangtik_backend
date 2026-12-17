@@ -4090,6 +4090,17 @@ Configure `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64`, and 
 
 Google void/cancel notifications flag coin purchases for review; the wallet is not automatically debited because spent-coin clawback behavior needs an explicit policy.
 
+#### India User Choice Billing with Razorpay
+
+For Android users in India, the app can offer the enrolled user-choice flow: Google Play Billing or Razorpay. The Android app must use Play Billing's `enableUserChoiceBilling` and `UserChoiceBillingListener`; when the user chooses Razorpay, send Google's `externalTransactionToken` to the backend and complete payment through Razorpay. The token is encrypted in the purchase ledger and is never returned by backend APIs.
+
+- `POST /api/subscription/india-alternative/create-order` — authenticated. Request includes `planCode` (or `planId`), `durationMonths`, `externalTransactionToken`, and `administrativeArea` (Indian state/UT). Creates a Razorpay order for the Android plan price.
+- `POST /api/subscription/india-alternative/verify` — authenticated. Request includes `razorpayOrderId`, `razorpayPaymentId`, and `razorpaySignature`. The backend verifies the Razorpay signature and captured payment, activates the subscription idempotently, and reports the external transaction to Google Play.
+
+Plan prices for this path are treated as GST-inclusive. The backend splits the configured GST from the package total and sends pre-tax amount, tax amount, transaction time, and the customer's Indian administrative area to Google Play's Externaltransactions API. If Google's API is unavailable after payment, the subscription is still fulfilled and the report remains pending for an automatic retry every minute with exponential backoff. The response includes `googleReporting.status` (`reported` or `pending`).
+
+Configure `INDIA_USER_CHOICE_BILLING_ENABLED=true` and `INDIA_SUBSCRIPTION_GST_RATE_PERCENT` to the GST rate applicable to the subscription packages. Keep the existing `PURCHASE_PROOF_ENCRYPTION_KEY` configured because the external transaction token is encrypted at rest. The Google Play service account must have **Manage orders and subscriptions** permission. Enroll the app in India's user-choice billing program, complete PCI DSS certification and fraud-reporting requirements, opt the app in through Play Console, upload payment method logos, and set the subscription management URL before enabling the flow. Google requires authorized alternative transactions to be reported within 24 hours; see Google's [India program requirements](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en) and [backend reporting guide](https://developer.android.com/google/play/billing/outside-gpb-backend).
+
 #### Digital purchase operations (Admin)
 
 All routes below require admin authentication.

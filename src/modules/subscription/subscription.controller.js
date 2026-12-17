@@ -20,6 +20,16 @@ class SubscriptionController {
     return ApiResponse.success(res, result, 'Subscription activated successfully');
   });
 
+  createIndiaAlternativeOrder = asyncHandler(async (req, res) => {
+    const result = await subscriptionService.createIndiaAlternativeSubscriptionOrder(req.user.id, req.body);
+    return ApiResponse.created(res, result, 'India alternative billing order created successfully');
+  });
+
+  verifyIndiaAlternativePayment = asyncHandler(async (req, res) => {
+    const result = await subscriptionService.verifyIndiaAlternativeSubscription(req.user.id, req.body);
+    return ApiResponse.success(res, result, 'Alternative payment verified and reported');
+  });
+
   getMySubscription = asyncHandler(async (req, res) => {
     const data = await subscriptionService.getMySubscription(req.user.id);
     return ApiResponse.success(res, data, 'Current subscription retrieved successfully');
