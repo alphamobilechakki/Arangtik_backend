@@ -7,6 +7,15 @@ const { getRazorpayInstance } = require('../../config/razorpay.config');
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../../config/env.config');
 const purchaseService = require('./purchase/purchase.service');
 const { normalizePlatform, selectPlanPlatform } = require('./catalog/platformCatalog');
+const {
+  INDIA_SUBSCRIPTION_GST_RATE_PERCENT,
+  INDIA_USER_CHOICE_BILLING_ENABLED,
+  GOOGLE_PLAY_BILLING_ENABLED,
+  GOOGLE_PLAY_PACKAGE_NAME,
+  GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64,
+} = require('../../config/env.config');
+const { encryptPurchaseProof } = require('./purchase/purchaseProofCrypto');
+const indiaAlternativeBillingService = require('./purchase/indiaAlternativeBilling.service');
 
 const getRazorpayEnvironment = () => (RAZORPAY_KEY_ID.startsWith('rzp_live_') ? 'production' : 'test');
 
@@ -47,7 +56,7 @@ class SubscriptionService {
   /**
    * Create Razorpay order for purchasing a plan
    */
-  async createSubscriptionOrder(userId, { planCode, planId, durationMonths, includesJewellery = false, platform }) {
+  async createSubscriptionOrder(userId, { planCode, planId, durationMonths, includesJewellery = false, platform }, billingOptions = {}) {
     if ((!planCode && !planId) || !durationMonths) {
       throw new ApiError(400, 'Plan code (or planId) and duration (in months) are required');
     }
@@ -77,7 +86,10 @@ class SubscriptionService {
       throw new ApiError(400, `Pricing tier for ${duration} months not configured for ${plan.name} plan`);
     }
 
-    const normalizedPlatform = normalizePlatform(platform);
+    const normalizedPlatform = normalizePlatform(billingOptions.platform || platform);
+    if (normalizedPlatform === 'android' && !billingOptions.indiaUserChoice) {
+      throw new ApiError(400, 'Android Razorpay subscription orders must use the India user-choice billing flow');
+    }
     const priceInRupees = normalizedPlatform
       ? tier.platforms?.[normalizedPlatform]?.price
       : (tier.price ?? tier.platforms?.android?.price ?? tier.platforms?.ios?.price);
@@ -87,6 +99,21 @@ class SubscriptionService {
 
     // Amount in paise for Razorpay (1 INR = 100 paise)
     const amountInPaise = Math.round(priceInRupees * 100);
+    const indiaBilling = billingOptions.indiaUserChoice || null;
+    if (indiaBilling && (!INDIA_USER_CHOICE_BILLING_ENABLED ||
+      !Number.isFinite(INDIA_SUBSCRIPTION_GST_RATE_PERCENT) || INDIA_SUBSCRIPTION_GST_RATE_PERCENT <= 0 || INDIA_SUBSCRIPTION_GST_RATE_PERCENT >= 100)) {
+      throw new ApiError(503, 'India alternative billing is not fully configured');
+    }
+    if (indiaBilling && !tier.platforms?.android?.productId) {
+      throw new ApiError(400, 'Google Play product ID must be configured for the selected subscription tier');
+    }
+    const preTaxAmountPaise = indiaBilling
+      ? Math.round((amountInPaise * 100) / (100 + INDIA_SUBSCRIPTION_GST_RATE_PERCENT))
+      : null;
+    const taxAmountPaise = indiaBilling ? amountInPaise - preTaxAmountPaise : null;
+    const encryptedExternalTransactionToken = indiaBilling
+      ? encryptPurchaseProof(indiaBilling.externalTransactionToken)
+      : null;
 
     const razorpay = getRazorpayInstance();
     const shortReceipt = `sub_${String(userId).slice(-6)}_${Date.now().toString().slice(-6)}`;
@@ -102,6 +129,7 @@ class SubscriptionService {
           planCode: plan.code,
           durationMonths: String(duration),
           includesJewellery: String(includesJewellery),
+          ...(indiaBilling ? { billingProgram: 'india_user_choice' } : {}),
         },
       });
     } catch (rzpErr) {
@@ -142,13 +170,25 @@ class SubscriptionService {
         planSnapshot: buildPlanSnapshot(plan),
       },
       provider: 'razorpay',
-      platform: 'web',
+      platform: billingOptions.platform || 'web',
       providerProductId: `${plan.code}_${duration}m`,
       providerOrderId: order.id,
       environment: getRazorpayEnvironment(),
       amountPaid: priceInRupees,
       currency: 'INR',
       linkedSubscriptionId: subscription._id,
+      ...(indiaBilling ? {
+        indiaAlternativeBilling: {
+          program: 'user_choice',
+          reportingStatus: 'pending',
+          externalTransactionTokenEncrypted: encryptedExternalTransactionToken,
+          administrativeArea: indiaBilling.administrativeArea,
+          preTaxAmountPaise,
+          taxAmountPaise,
+          taxRatePercent: INDIA_SUBSCRIPTION_GST_RATE_PERCENT,
+          nextReportingAttemptAt: null,
+        },
+      } : {}),
     });
 
     return {
@@ -156,6 +196,15 @@ class SubscriptionService {
       amount: order.amount,
       currency: order.currency,
       keyId: RAZORPAY_KEY_ID,
+      ...(indiaBilling ? {
+        tax: {
+          includedInPrice: true,
+          ratePercent: INDIA_SUBSCRIPTION_GST_RATE_PERCENT,
+          preTaxAmountPaise,
+          taxAmountPaise,
+          totalAmountPaise: amountInPaise,
+        },
+      } : {}),
       plan: {
         code: plan.code,
         name: plan.name,
@@ -164,6 +213,21 @@ class SubscriptionService {
         priceInRupees,
       },
     };
+  }
+
+  async createIndiaAlternativeSubscriptionOrder(userId, { planCode, planId, durationMonths, externalTransactionToken, administrativeArea }) {
+    if (!GOOGLE_PLAY_BILLING_ENABLED || !GOOGLE_PLAY_PACKAGE_NAME || !GOOGLE_PLAY_SERVICE_ACCOUNT_BASE64 || !RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+      throw new ApiError(503, 'Google Play and Razorpay billing credentials and package configuration are required');
+    }
+    return this.createSubscriptionOrder(userId, {
+      planCode,
+      planId,
+      durationMonths,
+      platform: 'android',
+    }, {
+      platform: 'android',
+      indiaUserChoice: { externalTransactionToken, administrativeArea },
+    });
   }
 
   /**
@@ -188,6 +252,9 @@ class SubscriptionService {
       'razorpay', getRazorpayEnvironment(), razorpayOrderId, userId
     );
     if (digitalPurchase) {
+      if (digitalPurchase.indiaAlternativeBilling?.program === 'user_choice') {
+        throw new ApiError(409, 'Use the India alternative billing verification endpoint for this order');
+      }
       await purchaseService.markVerified(digitalPurchase._id, {
         providerTransactionId: razorpayPaymentId,
         purchasedAt: new Date(),
@@ -239,6 +306,58 @@ class SubscriptionService {
     return {
       success: true,
       subscription: userSub,
+    };
+  }
+
+  async verifyIndiaAlternativeSubscription(userId, { razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
+    if (!RAZORPAY_KEY_SECRET) throw new ApiError(503, 'Razorpay payment verification is not configured');
+    const expectedSignature = crypto.createHmac('sha256', RAZORPAY_KEY_SECRET)
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
+    const expectedBuffer = Buffer.from(expectedSignature);
+    const receivedBuffer = Buffer.from(String(razorpaySignature));
+    if (expectedBuffer.length !== receivedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, receivedBuffer)) {
+      throw new ApiError(400, 'Invalid payment signature. Verification failed');
+    }
+
+    const purchase = await purchaseService.getByOrder('razorpay', getRazorpayEnvironment(), razorpayOrderId, userId);
+    if (!purchase || purchase.indiaAlternativeBilling?.program !== 'user_choice' || purchase.platform !== 'android') {
+      throw new ApiError(404, 'India alternative billing order was not found');
+    }
+    const payment = await getRazorpayInstance().payments.fetch(razorpayPaymentId).catch(() => null);
+    if (!payment || payment.status !== 'captured' || String(payment.order_id) !== String(razorpayOrderId)) {
+      throw new ApiError(409, 'Razorpay does not report a captured payment for this order');
+    }
+    const expectedAmountPaise = Math.round(Number(purchase.amountPaid) * 100);
+    if (Number(payment.amount) !== expectedAmountPaise || String(payment.currency).toUpperCase() !== 'INR') {
+      throw new ApiError(409, 'Razorpay payment amount does not match the subscription order');
+    }
+    await purchaseService.markVerified(purchase._id, {
+      providerTransactionId: razorpayPaymentId,
+      purchasedAt: payment.created_at ? new Date(payment.created_at * 1000) : new Date(),
+    });
+    const result = await purchaseService.fulfillOnce(purchase._id, async (record) => {
+      const subscription = await UserSubscription.findOne({
+        _id: record.linkedSubscriptionId,
+        userId: record.userId,
+        razorpayOrderId: record.providerOrderId,
+      });
+      if (!subscription) throw new ApiError(404, 'Purchase subscription record was not found');
+      if (subscription.status === 'active') {
+        await grantSubscriptionCoins(subscription);
+        return subscription;
+      }
+      if (subscription.status !== 'pending') throw new ApiError(409, 'Subscription order is no longer pending');
+      subscription.razorpayPaymentId = razorpayPaymentId;
+      subscription.razorpaySignature = razorpaySignature;
+      return this.activateSubscription(subscription);
+    });
+    const reporting = await indiaAlternativeBillingService.reportPurchase(purchase._id);
+    return {
+      success: true,
+      alreadyProcessed: result.alreadyProcessed,
+      processing: result.inProgress || false,
+      subscription: result.fulfillmentResult || await UserSubscription.findById(purchase.linkedSubscriptionId),
+      googleReporting: reporting,
     };
   }
 
@@ -360,6 +479,9 @@ class SubscriptionService {
             linkedSub.razorpayPaymentId = paymentId;
             return this.activateSubscription(linkedSub);
           });
+          if (digitalPurchase.indiaAlternativeBilling?.program === 'user_choice') {
+            await indiaAlternativeBillingService.reportPurchase(digitalPurchase._id);
+          }
         } else if (sub && sub.status === 'active') {
           await grantSubscriptionCoins(sub);
         } else if (sub && sub.status === 'pending') {

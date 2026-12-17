@@ -4000,6 +4000,70 @@ paths:
                     example: Operation completed successfully
                   data:
                     type: object
+  "/subscription/india-alternative/create-order":
+    post:
+      tags:
+        - "Subscription & Razorpay Payments"
+      summary: Create Razorpay order for India user-choice billing
+      description: Requires Google Play user-choice billing enrollment. Package prices are treated as GST-inclusive; the backend splits the configured GST rate for Google reporting.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [durationMonths, externalTransactionToken, administrativeArea]
+              properties:
+                planCode:
+                  type: string
+                  example: plus
+                planId:
+                  type: string
+                durationMonths:
+                  type: integer
+                  enum: [1, 3, 6, 12]
+                externalTransactionToken:
+                  type: string
+                  description: Token returned by Play Billing UserChoiceBillingListener when the user selects the alternative billing option.
+                administrativeArea:
+                  type: string
+                  description: Indian state or union territory, for example MAHARASHTRA.
+                  example: MAHARASHTRA
+      responses:
+        201:
+          description: Razorpay order created; GST breakdown is returned in data.tax.
+        400:
+          description: Invalid plan or billing address.
+        503:
+          description: Alternative billing or GST configuration is unavailable.
+  "/subscription/india-alternative/verify":
+    post:
+      tags:
+        - "Subscription & Razorpay Payments"
+      summary: Verify Razorpay payment and report it to Google Play
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [razorpayOrderId, razorpayPaymentId, razorpaySignature]
+              properties:
+                razorpayOrderId:
+                  type: string
+                razorpayPaymentId:
+                  type: string
+                razorpaySignature:
+                  type: string
+      responses:
+        200:
+          description: Razorpay payment verified and subscription fulfilled. Google reporting state is returned as data.googleReporting.status.
+        409:
+          description: Payment is not captured or does not match its order.
   "/subscription/my-subscription":
     get:
       tags:

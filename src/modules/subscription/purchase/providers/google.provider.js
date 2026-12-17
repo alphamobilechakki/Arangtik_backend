@@ -71,6 +71,35 @@ const consumeProduct = (productId, purchaseToken) => publisherRequest(
   {}
 );
 
+const externalTransactionRequest = async (resourcePath, method = 'GET', data = undefined) => {
+  const auth = await getGoogleAuth();
+  const client = await auth.getClient();
+  try {
+    const response = await client.request({
+      url: `${ANDROID_PUBLISHER_BASE_URL}${resourcePath}`,
+      method,
+      ...(data === undefined ? {} : { data }),
+    });
+    return response.data;
+  } catch (error) {
+    const status = error.response?.status;
+    if (status === 401 || status === 403) throw new ApiError(503, 'Google Play external transaction API access is not authorized');
+    const apiError = new ApiError(status === 409 ? 409 : 502, 'Google Play external transaction reporting failed');
+    apiError.googleStatus = status;
+    throw apiError;
+  }
+};
+
+const createExternalTransaction = (externalTransactionId, body) => externalTransactionRequest(
+  `/applications/${encodeURIComponent(getPackageName())}/externalTransactions?externalTransactionId=${encodeURIComponent(externalTransactionId)}`,
+  'POST',
+  body
+);
+
+const getExternalTransaction = (externalTransactionId) => externalTransactionRequest(
+  `/applications/${encodeURIComponent(getPackageName())}/externalTransactions/${encodeURIComponent(externalTransactionId)}`
+);
+
 const hashPurchaseToken = (purchaseToken) => crypto.createHash('sha256').update(purchaseToken).digest('hex');
 
 const verifyRtdnPushAuthorization = async (authorizationHeader) => {
@@ -109,9 +138,11 @@ const decodeRtdnMessage = (body) => {
 module.exports = {
   acknowledgeSubscription,
   consumeProduct,
+  createExternalTransaction,
   decodeRtdnMessage,
   getPackageName,
   getProduct,
+  getExternalTransaction,
   getSubscription,
   hashPurchaseToken,
   verifyRtdnPushAuthorization,

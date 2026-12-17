@@ -10,6 +10,10 @@ const {
   stopBroadcastSchedulerCron,
 } = require('./src/utils/broadcastScheduler.cron');
 const { initQueuesAndWorkers, closeQueuesAndWorkers } = require('./src/queues');
+const {
+  startIndiaAlternativeBillingCron,
+  stopIndiaAlternativeBillingCron,
+} = require('./src/utils/indiaAlternativeBilling.cron');
 
 /**
  * Initialize and start Arangtik Express Backend Server (Live & Local) with Socket.IO
@@ -29,6 +33,7 @@ const startServer = async () => {
     // 4. Start 15-Minute Message Auto-Delete & Broadcast Scheduler Background Crons
     startAutoDeleteCron();
     startBroadcastSchedulerCron();
+    startIndiaAlternativeBillingCron();
 
     // 5. Initialize Redis & BullMQ Job Queue Subsystem
     initQueuesAndWorkers();
@@ -58,6 +63,7 @@ const startServer = async () => {
       console.log(`\n🛑 Received ${signal}. Shutting down gracefully...`);
       try {
         stopBroadcastSchedulerCron();
+        stopIndiaAlternativeBillingCron();
         httpServer.close();
         await closeQueuesAndWorkers();
       } catch (err) {
