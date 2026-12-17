@@ -82,7 +82,9 @@ module.exports = {
   PYTHON_CLOTH_API_URL: process.env.PYTHON_CLOTH_API_URL || '',
   PYTHON_JEWELRY_API_URL: process.env.PYTHON_JEWELRY_API_URL || '',
   PYTHON_SERVICE_TIMEOUT_MS: parseInt(process.env.PYTHON_SERVICE_TIMEOUT_MS, 10) || 120000,
-  PYTHON_CLOTH_TIMEOUT_MS: parseInt(process.env.PYTHON_CLOTH_TIMEOUT_MS, 10) || parseInt(process.env.PYTHON_SERVICE_TIMEOUT_MS, 10) || 120000,
+  // A full outfit can generate one image for each detected garment. Keep its
+  // request alive long enough for all outputs so queue retries do not duplicate them.
+  PYTHON_CLOTH_TIMEOUT_MS: parseInt(process.env.PYTHON_CLOTH_TIMEOUT_MS, 10) || 600000,
   PYTHON_JEWELRY_TIMEOUT_MS: parseInt(process.env.PYTHON_JEWELRY_TIMEOUT_MS, 10) || 900000,
 
   

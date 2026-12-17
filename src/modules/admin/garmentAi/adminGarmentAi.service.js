@@ -100,7 +100,7 @@ const testGarmentImage = async (file, options = {}) => {
     .replace(/\/api\/(background-removal|generate-cloth|generate-jewelry)$/i, '');
   const clothEndpoint = (PYTHON_CLOTH_API_URL || `${rawBase}/api/generate-cloth`).replace(/\/+$/, '');
   const configuredTimeout = parseInt(PYTHON_SERVICE_TIMEOUT_MS, 10);
-  const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 60000 ? configuredTimeout : 120000;
+  const timeoutMs = Math.max(Number.isFinite(configuredTimeout) ? configuredTimeout : 120000, 600000);
 
   const formData = new FormData();
   const fileBlob = new Blob([fileBuffer], { type: mimeType });

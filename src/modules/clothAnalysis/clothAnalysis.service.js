@@ -105,8 +105,14 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
   console.log(`[PythonClothAI] Calling Cloth API (${clothEndpoint}, file: ${fileName}, target_garment: ${options.targetGarment || 'all'})`);
 
   let response = null;
-  const configuredTimeout = parseInt(PYTHON_CLOTH_TIMEOUT_MS || PYTHON_SERVICE_TIMEOUT_MS, 10);
-  const timeoutMs = !isNaN(configuredTimeout) && configuredTimeout >= 30000 ? configuredTimeout : 120000;
+  const configuredClothTimeout = parseInt(PYTHON_CLOTH_TIMEOUT_MS, 10);
+  const configuredServiceTimeout = parseInt(PYTHON_SERVICE_TIMEOUT_MS, 10);
+  // A multi-piece photo creates several provider images sequentially or in parallel.
+  // Do not abort the HTTP request while Python is still finishing; BullMQ would retry
+  // and the original request could then save a second set of generated images.
+  const timeoutMs = Number.isFinite(configuredClothTimeout) && configuredClothTimeout >= 30000
+    ? configuredClothTimeout
+    : Math.max(Number.isFinite(configuredServiceTimeout) ? configuredServiceTimeout : 120000, 600000);
 
   try {
     const formData = new FormData();
@@ -128,6 +134,7 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
       response = await fetch(clothEndpoint, {
         method: 'POST',
         body: formData,
+        headers: options.idempotencyKey ? { 'Idempotency-Key': String(options.idempotencyKey) } : undefined,
         signal: controller.signal,
       });
     } finally {
@@ -364,12 +371,19 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
   console.log(`[BackgroundWorker] Starting clothing processing for itemId: ${itemId}, mode: ${mode}`);
 
   try {
+    const existingItem = await WardrobeItem.findById(itemId).select('processingStatus').lean();
+    if (existingItem?.processingStatus === 'COMPLETED') {
+      console.log(`[BackgroundWorker] Skipping completed garment item ${itemId}; this is a duplicate queue delivery.`);
+      return;
+    }
+
     // 1. Send image to Python Cloth Studio API (/api/generate-cloth)
     const processedGarments = await callPythonGarmentService(file.path, {
       mode,
       targetGarment: options.targetGarment || options.target_garment || 'all',
       customPrompt: options.customPrompt || options.custom_prompt || null,
       itemCountOverride: options.itemCountOverride ?? options.item_count_override ?? null,
+      idempotencyKey: `wardrobe-item-${itemId}`,
     });
     if (!processedGarments.length) {
       throw new ApiError(502, 'Cloth AI returned no generated garment images.');

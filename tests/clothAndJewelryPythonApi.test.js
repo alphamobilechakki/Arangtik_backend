@@ -26,6 +26,7 @@ test('Python Cloth & Jewelry API Integration (Mock Server)', async (t) => {
   let clothMode = 'success';
   let jewelryMode = 'success';
   let lastClothPath = null;
+  let lastClothIdempotencyKey = null;
   let lastJewelryPath = null;
   let lastClothBody = '';
   let lastJewelryBody = '';
@@ -44,6 +45,7 @@ test('Python Cloth & Jewelry API Integration (Mock Server)', async (t) => {
 
       if (req.method === 'POST' && req.url === '/api/generate-cloth') {
         lastClothPath = req.url;
+        lastClothIdempotencyKey = req.headers['idempotency-key'] || null;
         lastClothBody = bodyStr;
         if (clothMode === '422') {
           res.writeHead(422, { 'Content-Type': 'application/json' });
@@ -158,13 +160,17 @@ test('Python Cloth & Jewelry API Integration (Mock Server)', async (t) => {
 
   await t.test('1. Cloth API (/api/generate-cloth) 200 OK downloads output_png_url and maps fields', async () => {
     clothMode = 'success';
-    const result = await callPythonGarmentService(sampleImgPath, { targetGarment: 'upper_clothes' });
+    const result = await callPythonGarmentService(sampleImgPath, {
+      targetGarment: 'upper_clothes',
+      idempotencyKey: 'wardrobe-item-1234567890abcdef12345678',
+    });
 
     assert.strictEqual(lastClothPath, '/api/generate-cloth');
     assert.ok(lastClothBody.includes('name="file"'));
     assert.ok(lastClothBody.includes('name="target_garment"'));
     assert.ok(lastClothBody.includes('upper_clothes'));
     assert.ok(lastClothBody.includes('name="response_format"'));
+    assert.strictEqual(lastClothIdempotencyKey, 'wardrobe-item-1234567890abcdef12345678');
 
     assert.strictEqual(result.length, 1);
     assert.strictEqual(result[0].category, 'UPPER_WEAR');
