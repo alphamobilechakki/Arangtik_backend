@@ -48,6 +48,7 @@ const processAiStylistJob = async (job) => {
       customPrompt,
       poseUrl,
       posePrompt,
+      idempotencyKey: `ai-stylist-${lookId}`,
       seed,
       outputSubDir: 'ai-stylist',
       outputFilenamePrefix: `look_${lookId}`,
@@ -55,11 +56,14 @@ const processAiStylistJob = async (job) => {
     });
 
     await AiLook.findByIdAndUpdate(lookId, {
-      status: 'COMPLETED',
-      pythonJobId,
-      generatedImageUrl: savedUrl,
-      styleNotes,
-      errorMessage: '',
+      $set: {
+        status: 'COMPLETED',
+        pythonJobId,
+        generatedImageUrl: savedUrl,
+        styleNotes,
+        errorMessage: '',
+      },
+      $unset: { activeUserId: 1 },
     });
 
     await job.updateProgress(100);
@@ -70,8 +74,11 @@ const processAiStylistJob = async (job) => {
     const isLastAttempt = job.attemptsMade + 1 >= (job.opts?.attempts || 1);
     if (isLastAttempt) {
       await AiLook.findByIdAndUpdate(lookId, {
-        status: 'FAILED',
-        errorMessage: err.message || 'Virtual try-on generation failed',
+        $set: {
+          status: 'FAILED',
+          errorMessage: err.message || 'Virtual try-on generation failed',
+        },
+        $unset: { activeUserId: 1 },
       });
       emitLookStatus(userId, {
         lookId,

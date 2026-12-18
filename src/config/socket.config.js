@@ -1,5 +1,6 @@
 const { Server } = require('socket.io');
 const { CLIENT_URL } = require('./env.config');
+const socketAuthMiddleware = require('../middlewares/socketAuth.middleware');
 
 let io = null;
 
@@ -33,6 +34,22 @@ const initSocketServer = (httpServer) => {
     },
     pingTimeout: 60000,
     pingInterval: 25000,
+  });
+
+  // Keep anonymous connections working for existing public socket features,
+  // but authenticate clients that provide a token so private user-room events
+  // (including AI Stylist completion) can be routed safely.
+  io.use((socket, next) => {
+    const hasToken = Boolean(
+      socket.handshake.auth?.token
+      || socket.handshake.headers?.authorization
+      || socket.handshake.query?.token
+    );
+    if (!hasToken) return next();
+    return socketAuthMiddleware(socket, next);
+  });
+  io.on('connection', (socket) => {
+    if (socket.user?.id) socket.join(String(socket.user.id));
   });
 
   return io;

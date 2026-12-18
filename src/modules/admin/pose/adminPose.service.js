@@ -26,17 +26,19 @@ const analyzePoseImage = async (file, category) => {
   }
 };
 
-const create = async (file, { name, clothCategoryId }) => {
+const create = async (file, { name, clothCategoryId, targetGender }) => {
   if (!file) throw new ApiError(400, 'Please upload a JPG, PNG, or WEBP pose image');
   if (!mongoose.isValidObjectId(clothCategoryId)) throw new ApiError(400, 'Select a valid cloth category');
   const category = await ClothCategory.findOne({ _id: clothCategoryId, isActive: true });
   if (!category) throw new ApiError(404, 'Active cloth category not found');
   if (!String(name || '').trim()) throw new ApiError(400, 'Pose name is required');
+  const gender = String(targetGender || '').toUpperCase();
+  if (!['MALE', 'FEMALE', 'UNISEX'].includes(gender)) throw new ApiError(400, 'Select whether this pose is for men, women, or unisex');
   let analysis;
   try {
     analysis = await analyzePoseImage(file, category.name);
     const pose = await Pose.create({
-      name: String(name).trim(), clothCategoryId: category._id,
+      name: String(name).trim(), targetGender: gender, clothCategoryId: category._id,
       imageUrl: formatUploadUrl(`/uploads/${file.filename}`), imageFilename: file.filename,
       prompt: analysis.prompt, promptModel: analysis.model || '',
     });
@@ -67,6 +69,11 @@ const update = async (id, patch) => {
   for (const field of ['name', 'prompt', 'isActive']) {
     if (patch[field] !== undefined) allowed[field] = patch[field];
   }
+  if (patch.targetGender !== undefined) {
+    const gender = String(patch.targetGender).toUpperCase();
+    if (!['MALE', 'FEMALE', 'UNISEX'].includes(gender)) throw new ApiError(400, 'targetGender must be MALE, FEMALE, or UNISEX');
+    allowed.targetGender = gender;
+  }
   if (patch.clothCategoryId !== undefined) {
     if (!mongoose.isValidObjectId(patch.clothCategoryId)) throw new ApiError(400, 'Invalid cloth category ID');
     const category = await ClothCategory.findOne({ _id: patch.clothCategoryId, isActive: true });
@@ -93,28 +100,63 @@ const remove = async (id) => {
 };
 
 const chooseRandomPose = async (filter) => {
-  const [candidate] = await Pose.aggregate([
-    { $match: filter },
+  const recent = await Pose.find({ ...filter, lastUsedAt: { $ne: null } })
+    .sort({ lastUsedAt: -1 }).limit(2).select('_id').lean();
+  const variedFilter = recent.length ? { ...filter, _id: { $nin: recent.map((pose) => pose._id) } } : filter;
+  let [candidate] = await Pose.aggregate([
+    { $match: variedFilter },
     { $sample: { size: 1 } },
     { $project: { _id: 1 } },
   ]);
+  if (!candidate && recent.length) {
+    [candidate] = await Pose.aggregate([{ $match: filter }, { $sample: { size: 1 } }, { $project: { _id: 1 } }]);
+  }
   if (!candidate) return null;
   return Pose.findByIdAndUpdate(candidate._id, { $set: { lastUsedAt: new Date() } }, { new: true });
 };
 
-const chooseForCategory = async (category) => {
-  return chooseRandomPose({ category, isActive: true });
+const genderFilter = (gender) => {
+  const normalized = String(gender || '').toUpperCase();
+  if (!['MALE', 'FEMALE'].includes(normalized)) return {};
+  const oppositePrefix = normalized === 'MALE' ? /^women\b/i : /^men\b/i;
+  return { $or: [
+    { targetGender: normalized },
+    { targetGender: 'UNISEX' },
+    { targetGender: { $exists: false }, name: { $not: oppositePrefix } },
+  ] };
 };
 
-const chooseForClothCategory = async (clothCategoryId, legacyCategory) => {
-  if (clothCategoryId) {
-    const category = await ClothCategory.findOne({ _id: clothCategoryId, isActive: true }).select('_id');
-    if (category) {
-      const pose = await chooseRandomPose({ clothCategoryId: category._id, isActive: true });
-      if (pose) return pose;
-    }
+const chooseForCategory = async (category, targetGender) => {
+  const compatibility = genderFilter(targetGender);
+  const legacyPose = await chooseRandomPose({ category, isActive: true, ...compatibility });
+  if (legacyPose) return legacyPose;
+  const matchingCategories = await ClothCategory.find({ tryOnRole: category, isActive: true }).select('_id');
+  if (!matchingCategories.length) return null;
+  return chooseRandomPose({
+    clothCategoryId: { $in: matchingCategories.map((item) => item._id) },
+    isActive: true,
+    ...compatibility,
+  });
+};
+
+const chooseForClothCategory = async (clothCategoryId, legacyCategory, targetGender) => {
+  return chooseForClothCategories(clothCategoryId ? [clothCategoryId] : [], legacyCategory, targetGender);
+};
+
+const chooseForClothCategories = async (clothCategoryIds = [], legacyCategory, targetGender) => {
+  const categoryIds = [...new Set(clothCategoryIds.filter(Boolean).map(String))];
+  if (categoryIds.length) {
+    const categories = await ClothCategory.find({ _id: { $in: categoryIds }, isActive: true }).select('_id');
+    if (!categories.length) return null;
+    const pose = await chooseRandomPose({
+      clothCategoryId: { $in: categories.map((category) => category._id) },
+      isActive: true,
+      ...genderFilter(targetGender),
+    });
+    // Do not use another garment category's pose when this look has canonical categories.
+    return pose || null;
   }
-  return legacyCategory ? chooseForCategory(legacyCategory) : null;
+  return legacyCategory ? chooseForCategory(legacyCategory, targetGender) : null;
 };
 
-module.exports = { create, list, update, remove, chooseForCategory, chooseForClothCategory };
+module.exports = { create, list, update, remove, chooseForCategory, chooseForClothCategory, chooseForClothCategories };

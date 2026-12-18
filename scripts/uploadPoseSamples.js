@@ -109,7 +109,7 @@ const main = async () => {
     const gender = normalize(relativePath.split(path.sep)[0]) === 'man pose' ? 'Men' : 'Women';
     const name = `${gender} ${path.basename(file, path.extname(file))} pose`;
     const duplicate = existing.has(`${normalize(name)}|${String(category._id)}`);
-    return { file, name, category, duplicate };
+    return { file, name, category, targetGender: gender === 'Men' ? 'MALE' : 'FEMALE', duplicate };
   }).filter(Boolean);
   const pending = jobs.filter((job) => !job.duplicate);
 
@@ -132,6 +132,7 @@ const main = async () => {
     const form = new FormData();
     form.append('name', job.name);
     form.append('clothCategoryId', job.category._id);
+    form.append('targetGender', job.targetGender);
     form.append('image', new Blob([fs.readFileSync(job.file)], {
       type: job.file.toLowerCase().endsWith('.webp') ? 'image/webp'
         : job.file.toLowerCase().endsWith('.jpg') || job.file.toLowerCase().endsWith('.jpeg') ? 'image/jpeg' : 'image/png',

@@ -4,6 +4,7 @@ const LEGACY_CATEGORIES = ['SAREE', 'LEHENGA', 'KURTA', 'FORMAL', 'WESTERN', 'NO
 
 const poseSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
+  targetGender: { type: String, enum: ['MALE', 'FEMALE', 'UNISEX'], default: undefined, index: true },
   category: {
     type: String,
     enum: LEGACY_CATEGORIES,

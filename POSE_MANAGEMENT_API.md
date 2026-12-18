@@ -28,19 +28,19 @@ Base path: `/api/admin/poses`; admin authentication is required.
 | Method | Path | Request | Behavior |
 | --- | --- | --- | --- |
 | `GET` | `/api/admin/poses?clothCategoryId=…` | Optional category ID filter | Lists active poses; `ALL` returns all categories. |
-| `POST` | `/api/admin/poses` | `multipart/form-data`: `image` (JPG/PNG/WEBP, max 10 MB), `name`, `clothCategoryId` | Calls Python once to analyze this new image, then stores its URL, prompt, and category reference. |
-| `PATCH` | `/api/admin/poses/:id` | JSON: `name`, `clothCategoryId`, `prompt`, or `isActive` | Updates saved pose metadata without repeating prompt analysis. |
+| `POST` | `/api/admin/poses` | `multipart/form-data`: `image` (JPG/PNG/WEBP, max 10 MB), `name`, `clothCategoryId`, `targetGender` (`MALE`, `FEMALE`, `UNISEX`) | Calls Python once to analyze this new image, then stores its URL, prompt, category, and intended wearer. |
+| `PATCH` | `/api/admin/poses/:id` | JSON: `name`, `clothCategoryId`, `targetGender`, `prompt`, or `isActive` | Updates saved pose metadata without repeating prompt analysis. |
 | `DELETE` | `/api/admin/poses/:id` | None | Soft-deactivates the pose. |
 
-Old pose documents using the legacy static `category` field remain readable as a fallback. New poses use `clothCategoryId`.
+Old pose documents using the legacy static `category` field remain readable as a fallback. New poses use `clothCategoryId`. The wearer field is `MALE`, `FEMALE`, or `UNISEX`; for old pose records without that field, a `Men…`/`Women…` name prefix is honored before treating an unmarked pose as unisex.
 
 ## App generation flow
 
-The mobile app keeps calling the existing authenticated `POST /api/ai-stylist/generate` with `topWearId` and/or `bottomWearId`; no new request field is needed. The backend reads the selected wardrobe items' existing broad `category` for current role validation, and their `clothCategoryId` for pose lookup. It chooses the least recently used active pose linked to that category. If the item has no category link or no pose exists, the old pose-selection flow remains the fallback.
+The mobile app keeps calling the existing authenticated `POST /api/ai-stylist/generate` with `topWearId` and/or `bottomWearId`; no new request field is needed. The backend reads the selected wardrobe items' existing broad `category` for current role validation, and their `clothCategoryId` for pose lookup. It also filters poses against the account's `gender` (`MALE`/`FEMALE`), allowing only matching or `UNISEX` poses. Legacy pose names beginning with `Men` or `Women` are used to infer their intended wearer. If a look contains multiple selected garment categories, it chooses an active pose linked to one of those categories. If any selected item has an explicitly unmatched category, it does not fall back to a broad legacy pose. Broad legacy pose selection remains available when no canonical category could be resolved, preserving support for older wardrobe records.
 
 The item APIs now include the populated `clothCategoryId` object additively. Existing `category` values and response fields remain. A mobile UI update is only needed if it should display/filter by Admin-defined cloth-category names.
 
-The backend continues sending the selected pose image using Python's existing `pose` multipart field and sends the saved prompt using the new optional `pose_prompt` field. Python requires `X-Pose-Management-Key` for this internal saved-pose path and skips repeated reference-pose validation/observation/planning. Other try-on AI analysis and output quality checks remain unchanged.
+The backend saves the selected pose reference ID on the `AiLook` record and returns its populated name, image, and wearer type on the saved-look APIs. It sends the selected pose image using Python's existing `pose` multipart field and sends the saved prompt using the optional `pose_prompt` field. Python requires `X-Pose-Management-Key` for this internal saved-pose path and skips repeated pose prompt analysis. Other try-on AI analysis and output quality checks remain unchanged.
 
 ## Python service endpoint
 

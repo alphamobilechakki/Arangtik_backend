@@ -73,6 +73,7 @@ const request = async (url, options = {}) => {
     const form = new FormData();
     form.append('name', job.name);
     form.append('clothCategoryId', job.category._id);
+    form.append('targetGender', 'FEMALE');
     form.append('image', new Blob([bytes], { type: 'image/png' }), job.file);
     const result = await request(`${baseUrl}/admin/poses`, { method: 'POST', body: form });
     console.log(`Uploaded ${job.file} to ${job.category.name}; pose=${result?._id || 'saved'}`);

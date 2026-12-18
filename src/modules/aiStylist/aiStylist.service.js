@@ -7,6 +7,7 @@ const ApiError = require('../../utils/apiError');
 const coinService = require('../subscription/coins/coin.service');
 const { enqueueAiStylistJob } = require('../../queues/aiStylist/aiStylist.queue');
 const poseService = require('../admin/pose/adminPose.service');
+const clothCategoryService = require('../admin/clothCategory/clothCategory.service');
 
 const TOP_CATEGORIES = ['UPPER_WEAR', 'FULL_BODY', 'OUTERWEAR', 'ONE_PIECE'];
 const BOTTOM_CATEGORIES = ['LOWER_WEAR'];
@@ -95,7 +96,7 @@ const generateLook = async (userId, payload) => {
   }
 
   // 2. Resolve user avatar
-  const user = await User.findById(userId).select('avatar referenceFace.imagePath');
+  const user = await User.findById(userId).select('avatar gender referenceFace.imagePath');
   const avatarUrl = user?.avatar || user?.referenceFace?.imagePath || '';
   if (!avatarUrl) {
     throw new ApiError(400, 'Please upload or set a profile avatar first');
@@ -126,11 +127,25 @@ const generateLook = async (userId, payload) => {
   }
 
   const poseCategory = resolvePoseCategory(selectedGarments);
-  const poseCategoryId = selectedGarments.find((garment) => garment.clothCategoryId)?.clothCategoryId;
+  const poseCategoryIds = [];
   const hasUnmatchedCategory = selectedGarments.some((garment) =>
     garment.clothCategoryMatchStatus === 'UNMATCHED' && !garment.clothCategoryId);
-  const selectedPose = await poseService.chooseForClothCategory(
-    poseCategoryId, hasUnmatchedCategory && !poseCategoryId ? null : poseCategory,
+  for (const garment of selectedGarments) {
+    if (garment.clothCategoryId) {
+      poseCategoryIds.push(garment.clothCategoryId);
+      continue;
+    }
+    if (garment.clothCategoryMatchStatus === 'UNMATCHED') continue;
+    const matched = await clothCategoryService.matchForGarment({
+      name: garment.name,
+      subCategory: garment.subCategory,
+      category: garment.category,
+      tags: garment.type ? [garment.type] : [],
+    });
+    if (matched?._id) poseCategoryIds.push(matched._id);
+  }
+  const selectedPose = await poseService.chooseForClothCategories(
+    poseCategoryIds, hasUnmatchedCategory ? null : poseCategory, user?.gender,
   );
 
   // 5. Validate jewellery items & append their images to garments list
@@ -152,15 +167,25 @@ const generateLook = async (userId, payload) => {
   }
 
   // 6. Create PENDING record in MongoDB
-  const aiLook = await AiLook.create({
-    userId,
-    eventId: eventId || null,
-    topWearId: topWearId || null,
-    bottomWearId: bottomWearId || null,
-    jewelleryIds,
-    avatarUrl,
-    status: 'PENDING',
-  });
+  let aiLook;
+  try {
+    aiLook = await AiLook.create({
+      userId,
+      activeUserId: userId,
+      eventId: eventId || null,
+      topWearId: topWearId || null,
+      bottomWearId: bottomWearId || null,
+      poseId: selectedPose?._id || null,
+      jewelleryIds,
+      avatarUrl,
+      status: 'PENDING',
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw new ApiError(409, 'An AI look is already being generated. Please wait for it to finish.');
+    }
+    throw err;
+  }
 
   let charge;
   try {
@@ -201,7 +226,10 @@ const generateLook = async (userId, payload) => {
         metadata: { action: 'tryOnImage', lookId: String(aiLook._id), refund: true },
       });
     }
-    await AiLook.findByIdAndUpdate(aiLook._id, { $set: { status: 'FAILED' } });
+    await AiLook.findByIdAndUpdate(aiLook._id, {
+      $set: { status: 'FAILED' },
+      $unset: { activeUserId: 1 },
+    });
     throw err;
   }
 
@@ -227,6 +255,7 @@ const getSavedLooks = async (userId, query = {}) => {
     filter.status = query.status.toUpperCase();
   }
 
+  // Return the saved pose reference so app clients can show what was used for this look.
   const [looks, total] = await Promise.all([
     AiLook.find(filter)
       .sort({ createdAt: -1 })
@@ -235,7 +264,11 @@ const getSavedLooks = async (userId, query = {}) => {
       .populate('topWearId', 'name category images')
       .populate('bottomWearId', 'name category images')
       .populate('jewelleryIds', 'name type sourceImage generatedImage')
-      .populate('eventId', 'title eventDate eventTypeCode'),
+      .populate('eventId', 'title eventDate eventTypeCode')
+      .populate({
+        path: 'poseId', select: 'name imageUrl targetGender clothCategoryId',
+        populate: { path: 'clothCategoryId', select: 'name slug' },
+      }),
     AiLook.countDocuments(filter),
   ]);
 
@@ -258,7 +291,11 @@ const getLookById = async (userId, lookId) => {
     .populate('topWearId', 'name category images')
     .populate('bottomWearId', 'name category images')
     .populate('jewelleryIds', 'name type sourceImage generatedImage')
-    .populate('eventId', 'title eventDate eventTypeCode');
+    .populate('eventId', 'title eventDate eventTypeCode')
+    .populate({
+      path: 'poseId', select: 'name imageUrl targetGender clothCategoryId',
+      populate: { path: 'clothCategoryId', select: 'name slug' },
+    });
 
   if (!look) {
     throw new ApiError(404, 'AI look not found');
