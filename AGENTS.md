@@ -397,6 +397,14 @@ Before changing a model, API, service contract, shared component, or database fi
 
 Never assume that an endpoint or component is unused merely because its references are not immediately visible.
 
+### Existing mobile app contract is frozen
+
+- Do not modify the end-user mobile app unless the user explicitly requests it.
+- Treat routes, request field names, response field names/casing/types, status codes, Socket.IO event names, and event payloads already consumed by the shipped app as immutable.
+- Backend fixes must preserve those contracts. New response fields may be optional/additive only; never require an app release to make a backend fix work.
+- Before changing a consumed contract, inspect the shipped client or production request/response traces. If the client source is unavailable, do not infer its contract; add a backend adapter or keep the current API behavior and record the verification gap.
+- Do not put mobile app changes in implementation instructions or completion criteria unless the user specifically authorizes an app change.
+
 ## 19. DOCUMENTATION AND COMPLETION REPORT
 
 Update documentation only when the functionality changes behavior, API contracts, configuration, deployment procedures, or other documented requirements.

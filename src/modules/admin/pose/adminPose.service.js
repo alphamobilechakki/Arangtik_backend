@@ -126,6 +126,21 @@ const genderFilter = (gender) => {
   ] };
 };
 
+const chooseNormalFallbackPose = async (targetGender) => {
+  const compatibility = genderFilter(targetGender);
+  const normalCategory = await ClothCategory.findOne({ slug: 'normal-outfit', isActive: true })
+    .select('_id').lean();
+  if (normalCategory) {
+    const pose = await chooseRandomPose({
+      clothCategoryId: normalCategory._id,
+      isActive: true,
+      ...compatibility,
+    });
+    if (pose) return pose;
+  }
+  return chooseRandomPose({ category: 'NORMAL', isActive: true, ...compatibility });
+};
+
 const chooseForCategory = async (category, targetGender) => {
   const compatibility = genderFilter(targetGender);
   const legacyPose = await chooseRandomPose({ category, isActive: true, ...compatibility });
@@ -145,18 +160,25 @@ const chooseForClothCategory = async (clothCategoryId, legacyCategory, targetGen
 
 const chooseForClothCategories = async (clothCategoryIds = [], legacyCategory, targetGender) => {
   const categoryIds = [...new Set(clothCategoryIds.filter(Boolean).map(String))];
+  // A null legacy category signals that at least one selected garment could not be mapped.
+  // Use a deliberately generic pose instead of borrowing a mapped garment's category pose.
+  if (legacyCategory === null) return chooseNormalFallbackPose(targetGender);
+
   if (categoryIds.length) {
     const categories = await ClothCategory.find({ _id: { $in: categoryIds }, isActive: true }).select('_id');
-    if (!categories.length) return null;
+    if (!categories.length) return chooseNormalFallbackPose(targetGender);
     const pose = await chooseRandomPose({
       clothCategoryId: { $in: categories.map((category) => category._id) },
       isActive: true,
       ...genderFilter(targetGender),
     });
-    // Do not use another garment category's pose when this look has canonical categories.
-    return pose || null;
+    return pose || chooseNormalFallbackPose(targetGender);
   }
-  return legacyCategory ? chooseForCategory(legacyCategory, targetGender) : null;
+  if (legacyCategory) {
+    const pose = await chooseForCategory(legacyCategory, targetGender);
+    return pose || chooseNormalFallbackPose(targetGender);
+  }
+  return chooseNormalFallbackPose(targetGender);
 };
 
 module.exports = { create, list, update, remove, chooseForCategory, chooseForClothCategory, chooseForClothCategories };
