@@ -1,6 +1,8 @@
 const Message = require('../message/message.model');
 const Conversation = require('../conversation/conversation.model');
 const Cluster = require('../cluster/cluster.model');
+const Contact = require('../contact/contact.model');
+const contactService = require('../contact/contact.service');
 const User = require('../../auth/user.model');
 const ApiError = require('../../../utils/apiError');
 
@@ -114,73 +116,170 @@ return {
   }
 
   /**
-   * Search conversations & contacts by name or phone
+   * Search conversations & contacts (both on Arangtik and not on Arangtik) by name or phone
    */
   async searchConversations(userId, query = {}) {
-  const { q, limit = 20 } = query;
+    const { q, limit = 20 } = query;
 
-  if (!q || typeof q !== 'string' || !q.trim()) {
-    throw new ApiError(400, 'Search query (q) is required');
-  }
-
-  const searchTerm = q.trim();
-  const parsedLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 20));
-
-  // Find conversations user is part of
-  const conversations = await Conversation.find({ participants: userId })
-    .populate('participants', 'name phone profileImage')
-    .populate('clusterId', 'name icon color type memberCount')
-    .populate('lastMessage.senderId', 'name')
-    .sort({ updatedAt: -1 })
-    .lean();
-
-  const regex = new RegExp(searchTerm, 'i');
-
-  const matched = conversations.filter((c) => {
-    if (c.type === 'CLUSTER' && c.clusterId) {
-      return regex.test(c.clusterId.name);
+    if (!q || typeof q !== 'string' || !q.trim()) {
+      throw new ApiError(400, 'Search query (q) is required');
     }
-    // Direct conversation: search other participant's name/phone
-    const partner = c.participants?.find(
-      (p) => (p._id || p).toString() !== userId.toString()
-    );
-    if (!partner) return false;
-    return regex.test(partner.name || '') || regex.test(partner.phone || '');
-  });
 
-  const results = matched.slice(0, parsedLimit).map((c) => {
-    const isCluster = c.type === 'CLUSTER';
-    let title = '';
-    let icon = '';
-    let avatar = '';
+    const searchTerm = q.trim();
+    const parsedLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 20));
+    const escapedTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escapedTerm, 'i');
+    const phoneDigits = searchTerm.replace(/\D/g, '');
 
-    if (isCluster && c.clusterId) {
-      title = c.clusterId.name;
-      icon = c.clusterId.icon;
-    } else {
-      const partner = c.participants.find(
+    // 1. Find existing conversations user is part of
+    const conversations = await Conversation.find({ participants: userId })
+      .populate('participants', 'name phone profileImage')
+      .populate('clusterId', 'name icon profileImage color type memberCount')
+      .populate('lastMessage.senderId', 'name')
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    // Build savedName map for all direct conversation partners
+    const partnerPhones = [];
+    const directConvByPartnerId = new Map();
+    for (const c of conversations) {
+      if (c.type !== 'CLUSTER') {
+        const partner = c.participants?.find(
+          (p) => (p._id || p).toString() !== userId.toString()
+        );
+        if (partner) {
+          directConvByPartnerId.set((partner._id || partner).toString(), c._id);
+          if (partner.phone) partnerPhones.push(partner.phone);
+        }
+      }
+    }
+    const savedNameMap = await contactService.getSavedNameMap(userId, partnerPhones);
+
+    const matched = conversations.filter((c) => {
+      if (c.type === 'CLUSTER' && c.clusterId) {
+        return regex.test(c.clusterId.name);
+      }
+      const partner = c.participants?.find(
         (p) => (p._id || p).toString() !== userId.toString()
       );
-      title = partner?.name || partner?.phone || 'Contact';
-      avatar = partner?.profileImage || '';
+      if (!partner) return false;
+      const resolved = contactService.resolveName(
+        { phone: partner.phone, profileName: partner.name },
+        savedNameMap
+      );
+      return (
+        regex.test(resolved.displayName || '') ||
+        regex.test(partner.name || '') ||
+        regex.test(partner.phone || '')
+      );
+    });
+
+    const matchedPartnerIds = new Set();
+    const results = matched.slice(0, parsedLimit).map((c) => {
+      const isCluster = c.type === 'CLUSTER';
+      let title = '';
+      let icon = '';
+      let avatar = '';
+      let partnerId = null;
+
+      if (isCluster && c.clusterId) {
+        title = c.clusterId.name;
+        icon = c.clusterId.icon;
+        avatar = c.clusterId.profileImage || '';
+      } else {
+        const partner = c.participants.find(
+          (p) => (p._id || p).toString() !== userId.toString()
+        );
+        if (partner) {
+          partnerId = partner._id;
+          matchedPartnerIds.add(partner._id.toString());
+        }
+        const resolved = contactService.resolveName(
+          { phone: partner?.phone, profileName: partner?.name },
+          savedNameMap
+        );
+        title = resolved.displayName || 'Contact';
+        avatar = partner?.profileImage || '';
+      }
+
+      return {
+        id: c._id,
+        type: c.type,
+        title,
+        icon,
+        avatar,
+        partnerId,
+        isOnArangtik: true,
+        action: 'VOICE_NOTE',
+        lastMessage: c.lastMessage?.content || (c.lastMessage?.type ? `[${c.lastMessage.type}]` : ''),
+        lastMessageTime: c.lastMessage?.sentAt || c.updatedAt,
+      };
+    });
+
+    // 2. Search user's saved contacts (both on Arangtik and not on Arangtik)
+    const contactConditions = [{ savedName: { $regex: escapedTerm, $options: 'i' } }];
+    if (phoneDigits) {
+      contactConditions.push({ phone: { $regex: phoneDigits } });
+    }
+
+    const matchingContacts = await Contact.find({
+      ownerId: userId,
+      $or: contactConditions,
+    })
+      .sort({ savedName: 1, _id: 1 })
+      .limit(parsedLimit * 2)
+      .lean();
+
+    const contactPhones = matchingContacts.map((c) => c.phone);
+    const registeredUsers = contactPhones.length
+      ? await User.find({ phone: { $in: contactPhones } })
+          .select('_id phone name profileImage')
+          .lean()
+      : [];
+    const userByPhone = new Map(registeredUsers.map((u) => [u.phone, u]));
+
+    const contactsOnArangtik = [];
+    const contactsNotOnArangtik = [];
+
+    for (const contact of matchingContacts) {
+      const contactUser = userByPhone.get(contact.phone) || null;
+      if (contactUser) {
+        const contactUserIdStr = contactUser._id.toString();
+        if (contactUserIdStr === userId.toString() || matchedPartnerIds.has(contactUserIdStr)) {
+          continue;
+        }
+        if (contactsOnArangtik.length < parsedLimit) {
+          contactsOnArangtik.push({
+            userId: contactUser._id,
+            phone: contact.phone,
+            savedName: contact.savedName,
+            profileName: contactUser.name || '',
+            profileImage: contactUser.profileImage || '',
+            isOnArangtik: true,
+            action: 'VOICE_NOTE',
+            conversationId: directConvByPartnerId.get(contactUserIdStr) || null,
+          });
+        }
+      } else if (contactsNotOnArangtik.length < parsedLimit) {
+        const waDigits = String(contact.phone || '').replace(/\D/g, '');
+        const inviteText = `Hey ${contact.savedName || 'there'}, join me on Arangtik to send quick voice notes on Tiny Tiny Talks!`;
+        contactsNotOnArangtik.push({
+          phone: contact.phone,
+          savedName: contact.savedName,
+          isOnArangtik: false,
+          action: 'WHATSAPP_INVITE',
+          whatsappInviteUrl: `https://wa.me/${waDigits}?text=${encodeURIComponent(inviteText)}`,
+        });
+      }
     }
 
     return {
-      id: c._id,
-      type: c.type,
-      title,
-      icon,
-      avatar,
-      lastMessage: c.lastMessage?.content || (c.lastMessage?.type ? `[${c.lastMessage.type}]` : ''),
-      lastMessageTime: c.lastMessage?.sentAt || c.updatedAt,
+      results,
+      count: results.length,
+      contactsOnArangtik,
+      contactsNotOnArangtik,
     };
-  });
-
-  return {
-    results,
-    count: results.length,
-  };
-}
+  }
 }
 
 module.exports = new SearchService();
