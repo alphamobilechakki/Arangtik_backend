@@ -127,25 +127,25 @@ const generateLook = async (userId, payload) => {
   }
 
   const poseCategory = resolvePoseCategory(selectedGarments);
-  let poseCategoryId = selectedGarments.find((garment) => garment.clothCategoryId)?.clothCategoryId;
+  const poseCategoryIds = [];
   const hasUnmatchedCategory = selectedGarments.some((garment) =>
     garment.clothCategoryMatchStatus === 'UNMATCHED' && !garment.clothCategoryId);
-  if (!poseCategoryId && !hasUnmatchedCategory) {
-    for (const garment of selectedGarments) {
-      const matched = await clothCategoryService.matchForGarment({
-        name: garment.name,
-        subCategory: garment.subCategory,
-        category: garment.category,
-        tags: garment.type ? [garment.type] : [],
-      });
-      if (matched?._id) {
-        poseCategoryId = matched._id;
-        break;
-      }
+  for (const garment of selectedGarments) {
+    if (garment.clothCategoryId) {
+      poseCategoryIds.push(garment.clothCategoryId);
+      continue;
     }
+    if (garment.clothCategoryMatchStatus === 'UNMATCHED') continue;
+    const matched = await clothCategoryService.matchForGarment({
+      name: garment.name,
+      subCategory: garment.subCategory,
+      category: garment.category,
+      tags: garment.type ? [garment.type] : [],
+    });
+    if (matched?._id) poseCategoryIds.push(matched._id);
   }
-  const selectedPose = await poseService.chooseForClothCategory(
-    poseCategoryId, hasUnmatchedCategory && !poseCategoryId ? null : poseCategory,
+  const selectedPose = await poseService.chooseForClothCategories(
+    poseCategoryIds, hasUnmatchedCategory ? null : poseCategory,
   );
 
   // 5. Validate jewellery items & append their images to garments list

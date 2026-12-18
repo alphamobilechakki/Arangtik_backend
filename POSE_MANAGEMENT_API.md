@@ -36,7 +36,7 @@ Old pose documents using the legacy static `category` field remain readable as a
 
 ## App generation flow
 
-The mobile app keeps calling the existing authenticated `POST /api/ai-stylist/generate` with `topWearId` and/or `bottomWearId`; no new request field is needed. The backend reads the selected wardrobe items' existing broad `category` for current role validation, and their `clothCategoryId` for pose lookup. It chooses the least recently used active pose linked to that category. If the item has no category link or no pose exists, the old pose-selection flow remains the fallback.
+The mobile app keeps calling the existing authenticated `POST /api/ai-stylist/generate` with `topWearId` and/or `bottomWearId`; no new request field is needed. The backend reads the selected wardrobe items' existing broad `category` for current role validation, and their `clothCategoryId` for pose lookup. If a look contains multiple selected garment categories, it chooses an active pose linked to one of those categories. If any selected item has an explicitly unmatched category, it does not fall back to a broad legacy pose. Broad legacy pose selection remains available when no canonical category could be resolved, preserving support for older wardrobe records.
 
 The item APIs now include the populated `clothCategoryId` object additively. Existing `category` values and response fields remain. A mobile UI update is only needed if it should display/filter by Admin-defined cloth-category names.
 

@@ -114,14 +114,22 @@ const chooseForCategory = async (category) => {
 };
 
 const chooseForClothCategory = async (clothCategoryId, legacyCategory) => {
-  if (clothCategoryId) {
-    const category = await ClothCategory.findOne({ _id: clothCategoryId, isActive: true }).select('_id');
-    if (category) {
-      const pose = await chooseRandomPose({ clothCategoryId: category._id, isActive: true });
-      if (pose) return pose;
-    }
+  return chooseForClothCategories(clothCategoryId ? [clothCategoryId] : [], legacyCategory);
+};
+
+const chooseForClothCategories = async (clothCategoryIds = [], legacyCategory) => {
+  const categoryIds = [...new Set(clothCategoryIds.filter(Boolean).map(String))];
+  if (categoryIds.length) {
+    const categories = await ClothCategory.find({ _id: { $in: categoryIds }, isActive: true }).select('_id');
+    if (!categories.length) return null;
+    const pose = await chooseRandomPose({
+      clothCategoryId: { $in: categories.map((category) => category._id) },
+      isActive: true,
+    });
+    // Do not use another garment category's pose when this look has canonical categories.
+    return pose || null;
   }
   return legacyCategory ? chooseForCategory(legacyCategory) : null;
 };
 
-module.exports = { create, list, update, remove, chooseForCategory, chooseForClothCategory };
+module.exports = { create, list, update, remove, chooseForCategory, chooseForClothCategory, chooseForClothCategories };
