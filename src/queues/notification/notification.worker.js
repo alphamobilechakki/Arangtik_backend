@@ -336,6 +336,12 @@ async function processBroadcastJob(job) {
   }
 }
 
+async function processVoiceRepeatJob(job) {
+  const payload = job?.data || job;
+  const messageService = require('../../modules/frequentConnect/message/message.service');
+  return messageService.sendVoiceRepeatNotification(payload);
+}
+
 /**
  * Initialize BullMQ Notification Worker
  */
@@ -345,6 +351,9 @@ const initNotificationWorker = () => {
     async (job) => {
       if (job.name === 'dispatch-broadcast') {
         return processBroadcastJob(job);
+      }
+      if (job.name === 'dispatch-voice-repeat') {
+        return processVoiceRepeatJob(job);
       }
       return processNotificationJob(job);
     },
@@ -360,5 +369,6 @@ module.exports = {
   initNotificationWorker,
   processNotificationJob,
   processBroadcastJob,
+  processVoiceRepeatJob,
   buildMulticastMessage,
 };

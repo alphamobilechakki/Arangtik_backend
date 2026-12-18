@@ -12,6 +12,106 @@ const ApiError = require('../../../utils/apiError');
 const DELETED_MESSAGE_PLACEHOLDER = 'This message was deleted.';
 
 class MessageService {
+  async schedulePendingVoiceRepeats(conversationId, userId) {
+    const conversation = await Conversation.findOne({ _id: conversationId, participants: userId }).lean();
+    const preference = conversation?.userPreferences?.find((item) => item.userId.toString() === userId.toString());
+    if (!conversation || !preference?.repeatVoiceNotifications || preference.muted) return 0;
+    const messages = await Message.find({
+      conversationId,
+      type: 'VOICE',
+      voiceUrl: { $ne: '' },
+      senderId: { $ne: userId },
+      deletedForEveryone: { $ne: true },
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
+      recipientStatuses: { $elemMatch: { userId, seenAt: null } },
+    }).select('_id recipientStatuses').lean();
+    const { enqueueVoiceRepeatJob } = require('../../../queues/notification/notification.queue');
+    const minutes = [10, 20].includes(Number(preference.voiceNotificationRepeatMinutes))
+      ? Number(preference.voiceNotificationRepeatMinutes) : 10;
+    for (const message of messages) {
+      const status = message.recipientStatuses.find((item) => item.userId.toString() === userId.toString());
+      if (!status) continue;
+      const sequence = Number(status.voiceNotificationRepeatCount || 0) + 1;
+      await enqueueVoiceRepeatJob({ messageId: message._id.toString(), userId: userId.toString(), sequence }, {
+        delay: minutes * 60 * 1000,
+        jobId: `fc-voice-repeat-${message._id}-${userId}-${sequence}`,
+        replaceExisting: true,
+      });
+    }
+    return messages.length;
+  }
+
+  async sendVoiceRepeatNotification({ messageId, userId, sequence }) {
+    const message = await Message.findOne({ _id: messageId, type: 'VOICE', deletedForEveryone: { $ne: true } });
+    const recipient = message?.recipientStatuses.find((item) => item.userId.toString() === String(userId));
+    if (!message || !recipient || recipient.seenAt || (recipient.voiceNotificationRepeatCount || 0) + 1 !== Number(sequence)) {
+      return { skipped: true, reason: 'MESSAGE_NO_LONGER_ELIGIBLE' };
+    }
+    const conversation = await Conversation.findOne({ _id: message.conversationId, participants: userId }).lean();
+    const preference = conversation?.userPreferences?.find((item) => item.userId.toString() === String(userId));
+    if (!preference?.repeatVoiceNotifications || preference.muted) return { skipped: true, reason: 'REPEATS_DISABLED_OR_MUTED' };
+
+    const sender = await User.findById(message.senderId).select('name').lean();
+    const clusterName = conversation.clusterId
+      ? (await require('../cluster/cluster.model').findById(conversation.clusterId).select('name').lean())?.name
+      : null;
+    const notificationService = require('../../notification/notification.service');
+    const delivery = await notificationService.sendToUser(userId, {
+      title: clusterName ? `${sender?.name || 'Frequent Connect'} in ${clusterName}` : (sender?.name || 'Frequent Connect'),
+      body: 'You have an unheard voice note',
+      type: 'FC_VOICE_MESSAGE',
+      data: {
+        type: 'VOICE',
+        messageId: String(message._id),
+        conversationId: String(message.conversationId),
+        senderId: String(message.senderId),
+        repeatSequence: String(sequence),
+        isRepeat: 'true',
+      },
+    });
+    if (!delivery.success || delivery.sentCount < 1) {
+      if (delivery.reason === 'NO_ACTIVE_TOKENS') {
+        return { sent: false, reason: 'NO_ACTIVE_TOKENS' };
+      }
+      throw new Error(delivery.error || 'Voice repeat FCM delivery failed');
+    }
+
+    const now = new Date();
+    const updated = await Message.findOneAndUpdate(
+      { _id: messageId, type: 'VOICE', recipientStatuses: { $elemMatch: { userId, voiceNotificationRepeatCount: Number(sequence) - 1 } } },
+      { $inc: { 'recipientStatuses.$.voiceNotificationRepeatCount': 1 }, $set: { 'recipientStatuses.$.voiceNotificationRepeatSentAt': now } },
+      { new: true }
+    ).lean();
+    if (!updated) return { sent: true, countRecorded: false, stoppedAfterSeen: true };
+
+    const currentRecipient = updated.recipientStatuses.find((item) => item.userId.toString() === String(userId));
+    try {
+      const { getIO } = require('../../../config/socket.config');
+      getIO().of('/fc').to(`conversation:${message.conversationId}`).emit('voice-notification-repeat-update', {
+        messageId: String(messageId), conversationId: String(message.conversationId),
+        recipientId: String(userId), count: currentRecipient.voiceNotificationRepeatCount,
+        sentAt: now,
+      });
+    } catch (_) { /* Socket updates are optional; message history contains the count. */ }
+    await this.scheduleNextVoiceRepeat(messageId, userId, sequence, preference.voiceNotificationRepeatMinutes);
+    return { sent: true, count: currentRecipient.voiceNotificationRepeatCount };
+  }
+
+  async scheduleNextVoiceRepeat(messageId, userId, sequence, minutes) {
+    const message = await Message.findOne({ _id: messageId, type: 'VOICE', recipientStatuses: { $elemMatch: { userId, seenAt: null, voiceNotificationRepeatCount: Number(sequence) } } }).select('_id conversationId').lean();
+    if (!message) return;
+    const conversation = await Conversation.findOne({ _id: message.conversationId }).lean();
+    const preference = conversation?.userPreferences?.find((item) => item.userId.toString() === String(userId));
+    if (!preference?.repeatVoiceNotifications || preference.muted) return;
+    const interval = [10, 20].includes(Number(preference.voiceNotificationRepeatMinutes)) ? Number(preference.voiceNotificationRepeatMinutes) : Number(minutes) || 10;
+    const nextSequence = Number(sequence) + 1;
+    const { enqueueVoiceRepeatJob } = require('../../../queues/notification/notification.queue');
+    await enqueueVoiceRepeatJob({ messageId: String(messageId), userId: String(userId), sequence: nextSequence }, {
+      delay: interval * 60 * 1000,
+      jobId: `fc-voice-repeat-${messageId}-${userId}-${nextSequence}`,
+    });
+  }
+
   /** Fetch incoming voice notes this user has neither seen nor played, oldest first. */
   async getVoiceQueue(userId) {
     const messages = await Message.find({
@@ -398,6 +498,18 @@ class MessageService {
             data: pushData,
             ...(voiceApns ? { apns: voiceApns } : {}),
           }).catch((err) => console.warn('[FC FCM Push Error]:', err.message));
+        }
+      }
+
+      if (message.type === 'VOICE' && message.voiceUrl) {
+        for (const participant of conversation.participants) {
+          const participantId = (participant._id || participant).toString();
+          if (participantId === senderId.toString()) continue;
+          const preference = (conversation.userPreferences || []).find((item) => item.userId.toString() === participantId);
+          if (preference?.repeatVoiceNotifications && !preference.muted) {
+            this.schedulePendingVoiceRepeats(conversationId, participantId)
+              .catch((err) => console.warn('[FC Voice Repeat Schedule Error]:', err.message));
+          }
         }
       }
     } catch (socketErr) {
