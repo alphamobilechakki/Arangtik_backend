@@ -17,6 +17,21 @@ const asDate = (milliseconds) => (Number.isFinite(Number(milliseconds)) ? new Da
 const appleEnvironmentName = (environment) => (environment === appleProvider.Environment.PRODUCTION ? 'production' : 'sandbox');
 
 class ApplePurchaseService {
+  assertTransactionProductType(productType, transactionType) {
+    // Apple returns the public enum labels in its JWS payload, for example
+    // "Consumable" and "Auto-Renewable Subscription". Normalize those labels
+    // (and enum-style values from test/provider adapters) before comparing.
+    const normalizedType = String(transactionType || '').trim().toUpperCase().replace(/[ -]+/g, '_');
+    const allowedTypes = productType === 'subscription'
+      ? ['AUTO_RENEWABLE', 'AUTO_RENEWABLE_SUBSCRIPTION']
+      : productType === 'coin_pack'
+        ? ['CONSUMABLE', 'NON_CONSUMABLE']
+        : [];
+    if (!allowedTypes.includes(normalizedType)) {
+      throw new ApiError(400, 'Apple transaction product type does not match the configured catalogue item');
+    }
+  }
+
   async getOrCreateAccountToken(userId) {
     const user = await User.findById(userId).select('appleAppAccountToken');
     if (!user) throw new ApiError(404, 'User not found');
@@ -163,10 +178,7 @@ class ApplePurchaseService {
     }
 
     const product = await this.resolveProduct(expectedProductType, transaction.productId);
-    const requiredStoreType = expectedProductType === 'subscription' ? 'AUTO_RENEWABLE' : 'CONSUMABLE';
-    if (transaction.type !== requiredStoreType) {
-      throw new ApiError(400, 'Apple transaction product type does not match the configured catalogue item');
-    }
+    this.assertTransactionProductType(expectedProductType, transaction.type);
     if (transaction.revocationDate) throw new ApiError(409, 'Apple transaction has been revoked');
 
     if (!existing || (!existing.linkedSubscriptionId && !existing.linkedCoinPurchaseId)) {
