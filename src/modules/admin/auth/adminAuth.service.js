@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const Admin = require('./admin.model');
+const AdminAccount = require('../management/adminAccount.model');
 const { JWT_SECRET, JWT_EXPIRES_IN } = require('../../../config/env.config');
 const { formatPhoneNumber } = require('../../../utils/whatsapp.service');
 const ApiError = require('../../../utils/apiError');
@@ -78,7 +79,8 @@ class AdminAuthService {
       throw new ApiError(400, 'Please provide a valid 10-digit mobile number');
     }
 
-    const admin = await Admin.findOne({ phone: formattedPhone }).select('+password');
+    const admin = await AdminAccount.findOne({ phone: formattedPhone }).select('+password')
+      || await Admin.findOne({ phone: formattedPhone }).select('+password');
     if (!admin) {
       throw new ApiError(401, 'Invalid mobile number or password');
     }
@@ -106,7 +108,7 @@ class AdminAuthService {
   async getAdminProfile(adminId) {
     let admin = null;
     if (adminId && mongoose.Types.ObjectId.isValid(adminId)) {
-      admin = await Admin.findById(adminId);
+      admin = await AdminAccount.findById(adminId) || await Admin.findById(adminId);
     }
     if (!admin) {
       admin = (await Admin.findOne({ role: 'admin', status: 'ACTIVE' })) || (await Admin.findOne({ role: 'admin' }));

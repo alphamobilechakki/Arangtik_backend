@@ -673,6 +673,30 @@ On failure, `status` is `FAILED`, `progress` is `0`, and `errorMessage` contains
 }
 ```
 
+## 24. Admin Account Management
+
+Admin account management uses the separate MongoDB collection `admin_management`. Existing admin login at `POST /api/admin/auth/login` remains unchanged and accepts accounts from both the legacy `admins` collection and `admin_management`.
+
+All endpoints below require a signed-in admin Bearer token. Service API keys are not accepted for account management.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/admin/accounts?page=1&limit=50` | Paginated list of managed admin accounts (limit 1–100) |
+| `POST` | `/api/admin/accounts` | Create an admin account with its own phone and password |
+| `PATCH` | `/api/admin/accounts/:id` | Update name, phone, password, or active status |
+| `DELETE` | `/api/admin/accounts/:id` | Delete a managed admin account; admins cannot delete themselves |
+
+Create request:
+```json
+{
+  "name": "Admin Name",
+  "phone": "9876543210",
+  "password": "aB3xY7"
+}
+```
+
+Passwords must be exactly 6 characters, are stored as bcrypt hashes, and are never included in API responses. Account count is not capped; the list endpoint is paginated. Deactivated or deleted managed accounts lose admin API access on their next request. The existing default admin bootstrap and all existing login fields remain intact for compatibility.
+
 ---
 
 ### 2.9. Get User Top-Level Frequent Connect Auto-Delete Setting

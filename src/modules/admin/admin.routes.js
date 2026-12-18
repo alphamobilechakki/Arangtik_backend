@@ -3,6 +3,7 @@ const router = express.Router();
 
 // ── Authentication ──────────────────────────────────────────
 const adminAuthRoutes = require('./auth/adminAuth.routes');
+const adminAccountRoutes = require('./management/adminAccount.routes');
 
 // ── Core Management ─────────────────────────────────────────
 const categoryRoutes = require('../category/category.routes');
@@ -34,6 +35,7 @@ const kitchenBoxCaptureRoutes = require('./hardware/kitchenBoxCaptures/kitchenBo
 
 // ── Authentication Routes ──────────────────────────────────
 router.use('/auth', adminAuthRoutes);
+router.use('/accounts', adminAccountRoutes);
 
 // ── Core Management Routes ──────────────────────────────────
 router.use('/vendor-categories', categoryRoutes);

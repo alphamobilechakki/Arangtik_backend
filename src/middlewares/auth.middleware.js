@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const { JWT_SECRET } = require('../config/env.config');
 const ApiError = require('../utils/apiError');
 const asyncHandler = require('../utils/asyncHandler');
@@ -83,17 +84,37 @@ const protectAdmin = asyncHandler(async (req, res, next) => {
   }
 
   if (token) {
+    let decoded = null;
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      if (decoded.role === 'admin' || decoded.isAdmin) {
-        req.user = decoded;
-        req.isAdmin = true;
-        return next();
+      decoded = jwt.verify(token, JWT_SECRET);
+    } catch {
+      // If token verification failed, fall through to check apiKey if present.
+    }
+
+    if (decoded) {
+      if (decoded.role !== 'admin' && !decoded.isAdmin) {
+        throw new ApiError(403, 'Forbidden: Admin access required');
       }
-      throw new ApiError(403, 'Forbidden: Admin access required');
-    } catch (err) {
-      if (err instanceof ApiError) throw err;
-      // If token verification failed, fall through to check apiKey if present
+
+      const adminId = decoded.id || decoded._id;
+      if (!mongoose.Types.ObjectId.isValid(adminId)) {
+        throw new ApiError(401, 'Admin account is no longer available');
+      }
+
+      const Admin = require('../modules/admin/auth/admin.model');
+      const AdminAccount = require('../modules/admin/management/adminAccount.model');
+      const [managedAdmin, legacyAdmin] = await Promise.all([
+        AdminAccount.findById(adminId).select('name phone role status').lean(),
+        Admin.findById(adminId).select('name phone role status').lean(),
+      ]);
+      const admin = managedAdmin || legacyAdmin;
+      if (!admin || admin.status === 'INACTIVE') {
+        throw new ApiError(401, 'Admin account is no longer active');
+      }
+
+      req.user = { ...decoded, name: admin.name, phone: admin.phone, role: 'admin', isAdmin: true };
+      req.isAdmin = true;
+      return next();
     }
   }
 
