@@ -159,14 +159,14 @@ The start request and generation job are separate:
 | `POST` returns `404` | A selected wardrobe item/event was not found; refresh the selection. |
 | `POST` returns `409` | Preserve the existing conflict response; active generation is already in progress. |
 | `POST` times out or the connection drops | The server may have accepted it. Fetch history and reconcile before offering another generation. |
-| Look becomes `FAILED`, stage `output_quality_review` | Generated output did not pass face/garment/pose/full-body review. No image URL is published. Show the reason and let the user explicitly retry after changing inputs. |
+| Historical look is `FAILED`, stage `output_quality_review` | This status came from the previous output-review gate. Newly generated images are returned without blocking face/garment/pose review; no app status or field change is required. |
 | Look becomes `FAILED`, stage `python_generate` | The Python/Flux request failed. Show a recoverable error and keep the failed look in history. |
 | Look becomes `FAILED`, stage `download_generated_image` | Python returned an image URL but the backend could not fetch/save that image. Show a recoverable error; do not assume the image is available to the app. |
 | The HTTP request to GET a look fails temporarily | Keep the same look ID and retry the GET. Do not start another generation. |
 
 For the asynchronous AI Stylist endpoint, a Python/Flux error normally appears as a persisted `FAILED` look after the initial `202`; the Python service's HTTP 503 is not the expected final response to the mobile `POST`. A direct HTTP 503 from the mobile API means the API request itself did not return normally; reconcile history before submitting again.
 
-Quality rejections now use HTTP 422 between the backend and Python service and are not automatically re-rendered. Pose review must judge only body parts visible in both images; a floor-length gown hiding legs/feet is not itself a pose mismatch. True service/provider failures can still produce 503 and follow the queue's server-side retry policy. Keep this internal worker behavior behind the app-facing contract; do not require a new client status handler or field name.
+The current Python try-on flow returns a generated image without running the blocking output-quality review. Historical `output_quality_review` failures remain in look history. True service/provider failures can still produce 503 and follow the queue's server-side retry policy. A failed idempotent render is eligible for a fresh worker retry; a successful render is reused to avoid duplicate generation and charges. Keep this internal worker behavior behind the app-facing contract; do not require a new client status handler or field name.
 
 ## 7. Credits and retries
 
@@ -176,9 +176,9 @@ The backend charges one try-on action when it accepts and queues the job. It ref
 
 One try-on can incur both provider costs:
 
-- **FLUX credits** pay for the generated image. A render that is later rejected by quality review can still consume those credits because generation already happened.
-- **OpenAI tokens** pay for image/text analysis and review. Calls can include avatar/garment analysis, face matching, and garment/pose/frame review. Image inputs count toward the OpenAI request usage too.
-- **Saved admin pose prompt:** when supplied, the Python service skips its repeat pose-observation and pose-planning calls. It still checks the generated result against the saved pose and performs garment/face QA.
+- **FLUX credits** pay for the generated image. Failed renders may be retried by the queue; successful idempotent results are reused.
+- **OpenAI tokens** pay for image/text analysis and outfit planning. The output face/garment/pose review calls are disabled in the current try-on flow.
+- **Saved admin pose prompt:** when supplied, the Python service skips its repeat pose-observation and pose-planning calls. The generated image is returned directly without a second output review.
 
 The Python service records OpenAI input/output token usage by stage in `tryon_prompts` when its Mongo prompt logger is available; Flux rows record provider credits. New try-on usage rows are linked to the corresponding `AiLook` through an internal look key, without changing any mobile API fields. Use those rows for an exact per-look token count after deployment. Dollar cost is an estimate based on the configured model/rate table, so reconcile it against the provider billing page. A historical failed `AiLook` alone does not contain its exact OpenAI token total.
 
