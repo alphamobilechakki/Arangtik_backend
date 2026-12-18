@@ -67,6 +67,11 @@ const clusterSchema = new mongoose.Schema(
       trim: true,
       default: '👥',
     },
+    profileImage: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     color: {
       type: String,
       trim: true,

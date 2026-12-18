@@ -8,12 +8,16 @@ const {
   validateReorder,
 } = require('./cluster.validation');
 
+const extractProfileImageFile = (req) =>
+  req.file || req.files?.profileImage?.[0] || req.files?.image?.[0] || null;
+
 /**
  * POST /api/fc/clusters – Create a new cluster
  */
 const createCluster = asyncHandler(async (req, res) => {
   validateCreateCluster(req.body);
-  const cluster = await clusterService.createCluster(req.user.id, req.body);
+  const file = extractProfileImageFile(req);
+  const cluster = await clusterService.createCluster(req.user.id, req.body, file);
   return ApiResponse.created(res, cluster, 'Cluster created successfully');
 });
 
@@ -38,10 +42,12 @@ const getClusterById = asyncHandler(async (req, res) => {
  */
 const updateCluster = asyncHandler(async (req, res) => {
   validateUpdateCluster(req.body);
+  const file = extractProfileImageFile(req);
   const cluster = await clusterService.updateCluster(
     req.params.id,
     req.user.id,
-    req.body
+    req.body,
+    file
   );
   return ApiResponse.success(res, cluster, 'Cluster updated successfully');
 });

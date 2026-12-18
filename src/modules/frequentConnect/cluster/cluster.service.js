@@ -2,6 +2,7 @@ const Cluster = require('./cluster.model');
 const ApiError = require('../../../utils/apiError');
 const User = require('../../auth/user.model');
 const mongoose = require('mongoose');
+const { formatUploadUrl } = require('../../../utils/url.util');
 
 class ClusterService {
   /**
@@ -30,8 +31,8 @@ class ClusterService {
    * Create a new cluster
    * The creator is automatically added as ADMIN member inside the embedded members array
    */
-  async createCluster(userId, data) {
-    const { name, icon, color, type, features, featureIds } = data;
+  async createCluster(userId, data, file = null) {
+    const { name, icon, color, type, features, featureIds, profileImage } = data;
 
     // Resolve feature IDs if provided or default to active system features
     const rawFeatures = features || featureIds;
@@ -69,9 +70,16 @@ class ClusterService {
       joinedAt: new Date(),
     };
 
+    const resolvedProfileImage = file
+      ? formatUploadUrl(`/uploads/${file.filename}`)
+      : profileImage !== undefined
+        ? String(profileImage || '').trim()
+        : '';
+
     const cluster = await Cluster.create({
       name: name.trim(),
       icon: icon || '👥',
+      profileImage: resolvedProfileImage,
       color: color || '#6C63FF',
       type: type ? type.toUpperCase() : 'CUSTOM',
       creatorId: userId,
@@ -151,7 +159,7 @@ class ClusterService {
   /**
    * Update cluster name, icon, color, or features (only creator/admin)
    */
-  async updateCluster(clusterId, userId, updateData) {
+  async updateCluster(clusterId, userId, updateData, file = null) {
     const cluster = await Cluster.findById(clusterId);
     if (!cluster) {
       throw new ApiError(404, 'Cluster not found');
@@ -165,6 +173,11 @@ class ClusterService {
     }
     if (updateData.icon !== undefined) {
       cluster.icon = updateData.icon;
+    }
+    if (file) {
+      cluster.profileImage = formatUploadUrl(`/uploads/${file.filename}`);
+    } else if (updateData.profileImage !== undefined) {
+      cluster.profileImage = updateData.profileImage === null ? '' : String(updateData.profileImage).trim();
     }
     if (updateData.color !== undefined) {
       cluster.color = updateData.color;
