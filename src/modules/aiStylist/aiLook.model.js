@@ -9,6 +9,12 @@ const aiLookSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // Sparse unique lock: one active paid try-on per user, even for concurrent requests.
+    activeUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      select: false,
+    },
     eventId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Event',
@@ -90,5 +96,6 @@ aiLookSchema.pre('save', function (next) {
 });
 
 aiLookSchema.index({ userId: 1, isDeleted: 1, createdAt: -1 });
+aiLookSchema.index({ activeUserId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.models.AiLook || mongoose.model('AiLook', aiLookSchema);

@@ -167,15 +167,24 @@ const generateLook = async (userId, payload) => {
   }
 
   // 6. Create PENDING record in MongoDB
-  const aiLook = await AiLook.create({
-    userId,
-    eventId: eventId || null,
-    topWearId: topWearId || null,
-    bottomWearId: bottomWearId || null,
-    jewelleryIds,
-    avatarUrl,
-    status: 'PENDING',
-  });
+  let aiLook;
+  try {
+    aiLook = await AiLook.create({
+      userId,
+      activeUserId: userId,
+      eventId: eventId || null,
+      topWearId: topWearId || null,
+      bottomWearId: bottomWearId || null,
+      jewelleryIds,
+      avatarUrl,
+      status: 'PENDING',
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw new ApiError(409, 'An AI look is already being generated. Please wait for it to finish.');
+    }
+    throw err;
+  }
 
   let charge;
   try {
@@ -216,7 +225,10 @@ const generateLook = async (userId, payload) => {
         metadata: { action: 'tryOnImage', lookId: String(aiLook._id), refund: true },
       });
     }
-    await AiLook.findByIdAndUpdate(aiLook._id, { $set: { status: 'FAILED' } });
+    await AiLook.findByIdAndUpdate(aiLook._id, {
+      $set: { status: 'FAILED' },
+      $unset: { activeUserId: 1 },
+    });
     throw err;
   }
 

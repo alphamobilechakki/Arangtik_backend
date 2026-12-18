@@ -64,6 +64,7 @@ const runPythonVirtualTryon = async ({
   customPrompt = '',
   poseUrl = '',
   posePrompt = '',
+  idempotencyKey = '',
   seed,
   outputSubDir = 'ai-stylist',
   outputFilenamePrefix = 'look',
@@ -98,6 +99,7 @@ const runPythonVirtualTryon = async ({
   const tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
     headers: {
       ...form.getHeaders(),
+      ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : {}),
       ...(poseUrl && posePrompt && POSE_MANAGEMENT_API_KEY
         ? { 'x-pose-management-key': POSE_MANAGEMENT_API_KEY }
         : {}),
