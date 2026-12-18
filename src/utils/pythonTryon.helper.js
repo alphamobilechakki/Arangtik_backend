@@ -116,10 +116,15 @@ const runPythonVirtualTryon = async ({
       detail: String(detail || 'Unknown error').slice(0, 500),
       code: error.code || null,
     });
-    const failure = new Error(status === 503
-      ? 'Try-on service temporarily unavailable (HTTP 503). Please retry.'
-      : `Python try-on request failed${status ? ` (HTTP ${status})` : ''}. Please retry.`);
+    const failure = new Error(status === 422
+      ? `Generated result failed quality review: ${String(detail || 'Output rejected').slice(0, 300)}`
+      : status === 503
+        ? 'Try-on service temporarily unavailable (HTTP 503). Please retry.'
+        : `Python try-on request failed${status ? ` (HTTP ${status})` : ''}. Please retry.`);
     failure.statusCode = status || null;
+    failure.stage = status === 422 ? 'output_quality_review' : 'python_generate';
+    failure.noRetry = status === 422;
+    failure.failureDetail = String(detail || 'Unknown Python try-on error').slice(0, 1000);
     throw failure;
   }
 
@@ -136,10 +141,26 @@ const runPythonVirtualTryon = async ({
     ? data.image_url
     : `${pythonTryonUrl}${data.image_url.startsWith('/') ? '' : '/'}${data.image_url}`;
 
-  const imgRes = await axios.get(pythonImageUrl, {
-    responseType: 'arraybuffer',
-    timeout: 60_000,
-  });
+  let imgRes;
+  try {
+    imgRes = await axios.get(pythonImageUrl, {
+      responseType: 'arraybuffer',
+      timeout: 60_000,
+    });
+  } catch (error) {
+    const status = error.response?.status;
+    console.error('[AI Stylist] Generated image download failed after Python returned an image URL', {
+      status: status || null,
+      imagePath: data.image_url,
+      detail: String(error.response?.data?.detail || error.message || 'Unknown error').slice(0, 500),
+      code: error.code || null,
+    });
+    const failure = new Error(`Python generated the image, but the result could not be downloaded${status ? ` (HTTP ${status})` : ''}.`);
+    failure.statusCode = status || null;
+    failure.stage = 'download_generated_image';
+    failure.failureDetail = String(error.response?.data?.detail || error.message || 'Unknown image download error').slice(0, 1000);
+    throw failure;
+  }
 
   const outDir = path.resolve(process.cwd(), 'uploads', outputSubDir);
   fs.mkdirSync(outDir, { recursive: true });

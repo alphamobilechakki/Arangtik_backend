@@ -1,4 +1,5 @@
 const { createWorker } = require('../core/base.worker');
+const { UnrecoverableError } = require('bullmq');
 const { AI_STYLIST_QUEUE_NAME } = require('./aiStylist.queue');
 const AiLook = require('../../modules/aiStylist/aiLook.model');
 const { getIO } = require('../../config/socket.config');
@@ -62,6 +63,8 @@ const processAiStylistJob = async (job) => {
         generatedImageUrl: savedUrl,
         styleNotes,
         errorMessage: '',
+        failureStage: '',
+        failureDetail: '',
       },
       $unset: { activeUserId: 1 },
     });
@@ -71,12 +74,14 @@ const processAiStylistJob = async (job) => {
 
     return { success: true, lookId, generatedImageUrl: savedUrl };
   } catch (err) {
-    const isLastAttempt = job.attemptsMade + 1 >= (job.opts?.attempts || 1);
+    const isLastAttempt = err.noRetry || job.attemptsMade + 1 >= (job.opts?.attempts || 1);
     if (isLastAttempt) {
       await AiLook.findByIdAndUpdate(lookId, {
         $set: {
           status: 'FAILED',
           errorMessage: err.message || 'Virtual try-on generation failed',
+          failureStage: err.stage || 'python_tryon',
+          failureDetail: err.failureDetail || '',
         },
         $unset: { activeUserId: 1 },
       });
@@ -86,6 +91,7 @@ const processAiStylistJob = async (job) => {
         errorMessage: err.message || 'Virtual try-on generation failed',
       });
     }
+    if (err.noRetry) throw new UnrecoverableError(err.message || 'Try-on output was rejected by quality review');
     throw err;
   }
 };

@@ -37,7 +37,7 @@ For live updates, connect to Socket.IO with the same access token and listen on 
 ```json
 { "lookId": "<id>", "status": "PROCESSING" }
 { "lookId": "<id>", "status": "COMPLETED", "generatedImageUrl": "https://..." }
-{ "lookId": "<id>", "status": "FAILED", "errorMessage": "Try-on service temporarily unavailable (HTTP 503). Please retry." }
+{ "lookId": "<id>", "status": "FAILED", "errorMessage": "Generated result failed quality review: Generated image was rejected..." }
 ```
 
 Use the GET endpoint after socket reconnects, on app resume, or if no final event arrives. Do not start a second generation while the first is `PENDING` or `PROCESSING`; the API rejects concurrent generation for a user with HTTP 409.
@@ -46,4 +46,8 @@ Use the GET endpoint after socket reconnects, on app resume, or if no final even
 
 ## Common integration failure
 
-If a client treats the HTTP 202 start response as a finished response, it will never receive/display the later image. The image URL arrives asynchronously through the socket event or the look GET endpoint. A Python service HTTP 503 means the generation worker failed upstream; it is separate from app result polling. New backend failures log the Python response detail server-side while returning a safe retry message to the app.
+If a client treats the HTTP 202 start response as a finished response, it will never receive/display the later image. The image URL arrives asynchronously through the socket event or the look GET endpoint. A generated image can still be withheld if full-body, pose, face, or garment review rejects it. These output rejections return HTTP 422 and are not retried, so they do not spend credits on an automatic duplicate render. HTTP 503 is reserved for service/provider failures. The backend records the failing stage and logs Python response details; image-download failures after a successful render are tracked separately.
+
+## Admin trace view
+
+`GET /api/admin/ai-stylist/looks?page=1&limit=25&status=FAILED` (admin Bearer token) returns each try-on's wearer gender, selected garments, selected pose record and prompt, queue/Python job IDs, output URL, and failure stage. The admin page is `/admin/try-on-traces`. Older looks created before pose IDs were persisted show no recorded pose; their exact selected pose cannot be reconstructed retroactively.

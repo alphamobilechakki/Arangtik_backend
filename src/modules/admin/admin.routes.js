@@ -21,6 +21,7 @@ const adminEventRoutes = require('./event/adminEvent.routes');
 const adminPromptRoutes = require('./prompt/adminPrompt.routes');
 const adminPoseRoutes = require('./pose/adminPose.routes');
 const adminClothCategoryRoutes = require('./clothCategory/adminClothCategory.routes');
+const adminAiStylistRoutes = require('./aiStylist/adminAiStylist.routes');
 
 // ── Vendor & Order Management ──────────────────────────────
 const adminVendorRoutes = require('./vendor/adminVendor.routes');
@@ -51,6 +52,7 @@ router.use('/events', adminEventRoutes);
 router.use('/prompt', adminPromptRoutes);
 router.use('/poses', adminPoseRoutes);
 router.use('/cloth-categories', adminClothCategoryRoutes);
+router.use('/ai-stylist', adminAiStylistRoutes);
 router.use('/event-types', adminEventRoutes.eventTypeRouter);
 
 // ── Business Management Routes ──────────────────────────────

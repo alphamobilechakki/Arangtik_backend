@@ -75,6 +75,16 @@ const aiLookSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    failureStage: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    failureDetail: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     isDeleted: {
       type: Boolean,
       default: false,
