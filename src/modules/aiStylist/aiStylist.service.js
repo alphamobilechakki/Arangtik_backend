@@ -96,7 +96,7 @@ const generateLook = async (userId, payload) => {
   }
 
   // 2. Resolve user avatar
-  const user = await User.findById(userId).select('avatar referenceFace.imagePath');
+  const user = await User.findById(userId).select('avatar gender referenceFace.imagePath');
   const avatarUrl = user?.avatar || user?.referenceFace?.imagePath || '';
   if (!avatarUrl) {
     throw new ApiError(400, 'Please upload or set a profile avatar first');
@@ -145,7 +145,7 @@ const generateLook = async (userId, payload) => {
     if (matched?._id) poseCategoryIds.push(matched._id);
   }
   const selectedPose = await poseService.chooseForClothCategories(
-    poseCategoryIds, hasUnmatchedCategory ? null : poseCategory,
+    poseCategoryIds, hasUnmatchedCategory ? null : poseCategory, user?.gender,
   );
 
   // 5. Validate jewellery items & append their images to garments list
@@ -175,6 +175,7 @@ const generateLook = async (userId, payload) => {
       eventId: eventId || null,
       topWearId: topWearId || null,
       bottomWearId: bottomWearId || null,
+      poseId: selectedPose?._id || null,
       jewelleryIds,
       avatarUrl,
       status: 'PENDING',
@@ -254,6 +255,7 @@ const getSavedLooks = async (userId, query = {}) => {
     filter.status = query.status.toUpperCase();
   }
 
+  // Return the saved pose reference so app clients can show what was used for this look.
   const [looks, total] = await Promise.all([
     AiLook.find(filter)
       .sort({ createdAt: -1 })
@@ -262,7 +264,11 @@ const getSavedLooks = async (userId, query = {}) => {
       .populate('topWearId', 'name category images')
       .populate('bottomWearId', 'name category images')
       .populate('jewelleryIds', 'name type sourceImage generatedImage')
-      .populate('eventId', 'title eventDate eventTypeCode'),
+      .populate('eventId', 'title eventDate eventTypeCode')
+      .populate({
+        path: 'poseId', select: 'name imageUrl targetGender clothCategoryId',
+        populate: { path: 'clothCategoryId', select: 'name slug' },
+      }),
     AiLook.countDocuments(filter),
   ]);
 
@@ -285,7 +291,11 @@ const getLookById = async (userId, lookId) => {
     .populate('topWearId', 'name category images')
     .populate('bottomWearId', 'name category images')
     .populate('jewelleryIds', 'name type sourceImage generatedImage')
-    .populate('eventId', 'title eventDate eventTypeCode');
+    .populate('eventId', 'title eventDate eventTypeCode')
+    .populate({
+      path: 'poseId', select: 'name imageUrl targetGender clothCategoryId',
+      populate: { path: 'clothCategoryId', select: 'name slug' },
+    });
 
   if (!look) {
     throw new ApiError(404, 'AI look not found');

@@ -96,16 +96,32 @@ const runPythonVirtualTryon = async ({
     await onProgress(35);
   }
 
-  const tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
-    headers: {
-      ...form.getHeaders(),
-      ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : {}),
-      ...(poseUrl && posePrompt && POSE_MANAGEMENT_API_KEY
-        ? { 'x-pose-management-key': POSE_MANAGEMENT_API_KEY }
-        : {}),
-    },
-    timeout: PYTHON_TRYON_TIMEOUT_MS,
-  });
+  let tryonResponse;
+  try {
+    tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
+      headers: {
+        ...form.getHeaders(),
+        ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : {}),
+        ...(poseUrl && posePrompt && POSE_MANAGEMENT_API_KEY
+          ? { 'x-pose-management-key': POSE_MANAGEMENT_API_KEY }
+          : {}),
+      },
+      timeout: PYTHON_TRYON_TIMEOUT_MS,
+    });
+  } catch (error) {
+    const status = error.response?.status;
+    const detail = error.response?.data?.detail || error.response?.data?.message || error.message;
+    console.error('[AI Stylist] Python try-on request failed', {
+      status: status || null,
+      detail: String(detail || 'Unknown error').slice(0, 500),
+      code: error.code || null,
+    });
+    const failure = new Error(status === 503
+      ? 'Try-on service temporarily unavailable (HTTP 503). Please retry.'
+      : `Python try-on request failed${status ? ` (HTTP ${status})` : ''}. Please retry.`);
+    failure.statusCode = status || null;
+    throw failure;
+  }
 
   const data = tryonResponse.data;
   if (!data?.success || !data?.image_url) {

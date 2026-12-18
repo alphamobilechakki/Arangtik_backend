@@ -30,6 +30,11 @@ const aiLookSchema = new mongoose.Schema(
       ref: 'WardrobeItem',
       default: null,
     },
+    poseId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Pose',
+      default: null,
+    },
     jewelleryIds: [
       {
         type: mongoose.Schema.Types.ObjectId,
