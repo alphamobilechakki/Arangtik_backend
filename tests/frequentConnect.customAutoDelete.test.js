@@ -226,7 +226,7 @@ describe('Frequent Connect: Per-Conversation Custom Auto-Delete After Seen', () 
     assert.ok(await Message.findById(msg2Id), 'Unread msg2 should remain');
     assert.ok(await Conversation.findById(convId), 'Conversation should remain while msg2 exists');
 
-    // Now B reads msg2 and it expires -> cron deletes msg2 AND the DIRECT conversation
+    // Now B reads msg2 and it expires -> cron deletes msg2, but keeps the DIRECT conversation with cleared lastMessage
     await request(app)
       .post(`/api/fc/conversations/${convId}/seen`)
       .set('Authorization', `Bearer ${tokenB}`);
@@ -234,7 +234,9 @@ describe('Frequent Connect: Per-Conversation Custom Auto-Delete After Seen', () 
     await runAutoDeleteCycle();
 
     assert.equal(await Message.findById(msg2Id), null, 'Expired msg2 should be deleted');
-    assert.equal(await Conversation.findById(convId), null, 'Empty DIRECT conversation should be deleted');
+    const keptConv = await Conversation.findById(convId);
+    assert.ok(keptConv, 'Empty DIRECT conversation should NOT be deleted');
+    assert.equal(keptConv.lastMessage?.messageId ?? null, null, 'lastMessage should be cleared when empty');
   });
 
   it('clears pending expiresAt when auto-delete is turned Off', async () => {
@@ -350,12 +352,13 @@ describe('Frequent Connect: Per-Conversation Custom Auto-Delete After Seen', () 
       assert.equal(statusPayload.status, 'SEEN');
       assert.ok(statusPayload.expiresAt, 'message-status-update should include expiresAt');
 
-      // 5. Expire message & run cron -> both message-deleted and conversation-deleted emitted
+      // 5. Expire message & run cron -> message-deleted emitted, conversation stays intact
       const msgDeletedPromise = new Promise((resolve) => {
         socketA.once('message-deleted', resolve);
       });
-      const convDeletedPromise = new Promise((resolve) => {
-        socketB.once('conversation-deleted', resolve);
+      let convDeletedEmitted = false;
+      socketB.once('conversation-deleted', () => {
+        convDeletedEmitted = true;
       });
 
       await Message.updateOne(
@@ -368,12 +371,10 @@ describe('Frequent Connect: Per-Conversation Custom Auto-Delete After Seen', () 
       assert.equal(msgDeletedPayload.messageId.toString(), receivedMsg._id.toString());
       assert.equal(msgDeletedPayload.reason, 'AUTO_DELETE_TIMER');
 
-      const convDeletedPayload = await convDeletedPromise;
-      assert.equal(convDeletedPayload.conversationId.toString(), convId);
-      assert.equal(convDeletedPayload.reason, 'AUTO_DELETE_EXPIRED');
-      assert.equal(convDeletedPayload.durationMinutes, 2);
-
-      assert.equal(await Conversation.findById(convId), null);
+      assert.equal(convDeletedEmitted, false, 'conversation-deleted should NOT be emitted');
+      const remainingConv = await Conversation.findById(convId);
+      assert.ok(remainingConv, 'Conversation should remain intact after all messages auto-delete');
+      assert.equal(remainingConv.lastMessage?.messageId ?? null, null);
     } finally {
       socketA.disconnect();
       socketB.disconnect();

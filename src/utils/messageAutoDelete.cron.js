@@ -12,8 +12,8 @@ let cronInterval = null;
  *    (plus any legacy seen messages without expiresAt in autoDelete: true conversations)
  * 2. Delete physical voice file (if any) and hard-delete the message
  * 3. Broadcast message-deleted & record audit log
- * 4. For affected conversations: if 0 messages remain in a DIRECT auto-delete chat,
- *    delete the conversation and notify participants; otherwise update lastMessage.
+ * 4. For affected conversations: update lastMessage to the latest remaining message
+ *    (or clear lastMessage if 0 messages remain), keeping the conversation intact.
  */
 const runAutoDeleteCycle = async () => {
   try {
@@ -116,65 +116,33 @@ const runAutoDeleteCycle = async () => {
       });
     }
 
-    // Update or delete affected conversations
+    // Update affected conversations' lastMessage (never delete conversations automatically)
     for (const convId of affectedConversationIds) {
       try {
         const conv = await Conversation.findById(convId);
         if (!conv) continue;
 
-        const remainingCount = await Message.countDocuments({ conversationId: conv._id });
-        const conversationService = require('../modules/frequentConnect/conversation/conversation.service');
-        const effective = await conversationService.resolveEffectiveAutoDelete(conv);
-
-        if (remainingCount === 0 && effective.enabled && conv.type === 'DIRECT') {
-          const participantIds = (conv.participants || []).map((p) => p.toString());
-          const durationMinutes = effective.minutes || DEFAULT_AUTO_DELETE_MINUTES;
-
-          await Conversation.deleteOne({ _id: conv._id });
-
-          if (io) {
-            const payload = {
-              conversationId: conv._id,
-              reason: 'AUTO_DELETE_EXPIRED',
-              durationMinutes,
-            };
-            io.of('/fc').to(`conversation:${conv._id}`).emit('conversation-deleted', payload);
-            for (const pid of participantIds) {
-              io.of('/fc').to(`user:${pid}`).emit('conversation-deleted', payload);
-            }
-          }
-
-          fcAuditLogService.logEvent({
-            eventCategory: 'AUTO_DELETE',
-            action: 'CONVERSATION_AUTO_DELETED',
-            conversationId: conv._id,
-            targetType: 'CONVERSATION',
-            targetId: conv._id,
-            metadata: { durationMinutes },
-          });
+        const latestRemaining = await Message.findOne({ conversationId: conv._id }).sort({ createdAt: -1 });
+        if (latestRemaining) {
+          conv.lastMessage = {
+            messageId: latestRemaining._id,
+            content: latestRemaining.type === 'TEXT' ? latestRemaining.content : `[${latestRemaining.type}]`,
+            senderId: latestRemaining.senderId,
+            type: latestRemaining.type,
+            sentAt: latestRemaining.createdAt,
+          };
         } else {
-          const latestRemaining = await Message.findOne({ conversationId: conv._id }).sort({ createdAt: -1 });
-          if (latestRemaining) {
-            conv.lastMessage = {
-              messageId: latestRemaining._id,
-              content: latestRemaining.type === 'TEXT' ? latestRemaining.content : `[${latestRemaining.type}]`,
-              senderId: latestRemaining.senderId,
-              type: latestRemaining.type,
-              sentAt: latestRemaining.createdAt,
-            };
-          } else {
-            conv.lastMessage = {
-              messageId: null,
-              content: '',
-              senderId: null,
-              type: 'TEXT',
-              sentAt: null,
-            };
-          }
-          await conv.save();
+          conv.lastMessage = {
+            messageId: null,
+            content: '',
+            senderId: null,
+            type: 'TEXT',
+            sentAt: null,
+          };
         }
+        await conv.save();
       } catch (convErr) {
-        console.warn('[Auto-Delete]: Error updating/cleaning conversation:', convErr.message);
+        console.warn('[Auto-Delete]: Error updating conversation:', convErr.message);
       }
     }
 
