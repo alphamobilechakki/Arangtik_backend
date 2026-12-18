@@ -65,12 +65,16 @@ const getApiClient = (environment) => {
   );
 };
 
+const requiresServerApiConfirmation = (environment) => environment === Environment.PRODUCTION;
+
 const verifyTransaction = async (signedTransactionInfo) => {
   const environment = readUnverifiedEnvironment(signedTransactionInfo);
   const verifier = getVerifier(environment);
-  const client = getApiClient(environment);
+  // Sandbox signed transactions are independently verified against Apple's root certificates.
+  // Avoid making sandbox fulfillment depend on the separate App Store Server API lookup.
+  const client = requiresServerApiConfirmation(environment) ? getApiClient(environment) : null;
 
-  if (environment === Environment.PRODUCTION && !client) {
+  if (requiresServerApiConfirmation(environment) && !client) {
     throw new ApiError(503, 'Apple production Server API credentials are not configured');
   }
 
@@ -123,6 +127,7 @@ module.exports = {
   Environment,
   getApiClient,
   getVerifier,
+  requiresServerApiConfirmation,
   readUnverifiedEnvironment,
   verifyNotification,
   verifyTransaction,
