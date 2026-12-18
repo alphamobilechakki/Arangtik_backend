@@ -103,7 +103,14 @@ const chooseRandomPose = async (filter) => {
 };
 
 const chooseForCategory = async (category) => {
-  return chooseRandomPose({ category, isActive: true });
+  const legacyPose = await chooseRandomPose({ category, isActive: true });
+  if (legacyPose) return legacyPose;
+  const matchingCategories = await ClothCategory.find({ tryOnRole: category, isActive: true }).select('_id');
+  if (!matchingCategories.length) return null;
+  return chooseRandomPose({
+    clothCategoryId: { $in: matchingCategories.map((item) => item._id) },
+    isActive: true,
+  });
 };
 
 const chooseForClothCategory = async (clothCategoryId, legacyCategory) => {

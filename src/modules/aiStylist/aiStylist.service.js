@@ -7,6 +7,7 @@ const ApiError = require('../../utils/apiError');
 const coinService = require('../subscription/coins/coin.service');
 const { enqueueAiStylistJob } = require('../../queues/aiStylist/aiStylist.queue');
 const poseService = require('../admin/pose/adminPose.service');
+const clothCategoryService = require('../admin/clothCategory/clothCategory.service');
 
 const TOP_CATEGORIES = ['UPPER_WEAR', 'FULL_BODY', 'OUTERWEAR', 'ONE_PIECE'];
 const BOTTOM_CATEGORIES = ['LOWER_WEAR'];
@@ -126,9 +127,23 @@ const generateLook = async (userId, payload) => {
   }
 
   const poseCategory = resolvePoseCategory(selectedGarments);
-  const poseCategoryId = selectedGarments.find((garment) => garment.clothCategoryId)?.clothCategoryId;
+  let poseCategoryId = selectedGarments.find((garment) => garment.clothCategoryId)?.clothCategoryId;
   const hasUnmatchedCategory = selectedGarments.some((garment) =>
     garment.clothCategoryMatchStatus === 'UNMATCHED' && !garment.clothCategoryId);
+  if (!poseCategoryId && !hasUnmatchedCategory) {
+    for (const garment of selectedGarments) {
+      const matched = await clothCategoryService.matchForGarment({
+        name: garment.name,
+        subCategory: garment.subCategory,
+        category: garment.category,
+        tags: garment.type ? [garment.type] : [],
+      });
+      if (matched?._id) {
+        poseCategoryId = matched._id;
+        break;
+      }
+    }
+  }
   const selectedPose = await poseService.chooseForClothCategory(
     poseCategoryId, hasUnmatchedCategory && !poseCategoryId ? null : poseCategory,
   );
