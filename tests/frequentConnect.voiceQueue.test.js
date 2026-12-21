@@ -12,6 +12,7 @@ const User = require('../src/modules/auth/user.model');
 const Conversation = require('../src/modules/frequentConnect/conversation/conversation.model');
 const Message = require('../src/modules/frequentConnect/message/message.model');
 const FCAuditLog = require('../src/modules/frequentConnect/audit/fcAuditLog.model');
+const messageService = require('../src/modules/frequentConnect/message/message.service');
 
 describe('Frequent Connect voice queue API', () => {
   let sender;
@@ -153,6 +154,68 @@ describe('Frequent Connect voice queue API', () => {
       .set(auth(recipient))
       .send({ messageIds: ['not-an-object-id'] });
     assert.equal(invalid.status, 400);
+  });
+
+  it('repeats opted-in voice alerts, records successful sends, and stops after seen', async () => {
+    const repeatMessage = await Message.create({
+      conversationId: conversation._id,
+      senderId: sender._id,
+      type: 'VOICE',
+      voiceUrl: '/uploads/voice/repeating.m4a',
+      recipientStatuses: [{ userId: recipient._id, status: 'SENT', seenAt: null }],
+    });
+    const queue = require('../src/queues/notification/notification.queue');
+    const notificationService = require('../src/modules/notification/notification.service');
+    const originalEnqueue = queue.enqueueVoiceRepeatJob;
+    const originalSend = notificationService.sendToUser;
+    const scheduled = [];
+    try {
+      queue.enqueueVoiceRepeatJob = async (payload, options) => {
+        scheduled.push({ payload, options });
+        return { id: options.jobId };
+      };
+
+      const defaultConversation = await request(app)
+        .get(`/api/fc/conversations/${conversation._id}`)
+        .set(auth(recipient));
+      assert.equal(defaultConversation.status, 200);
+      assert.equal(defaultConversation.body.data.repeatVoiceNotifications, false);
+
+      const preference = await request(app)
+        .patch(`/api/fc/conversations/${conversation._id}/preferences`)
+        .set(auth(recipient))
+        .send({ repeatVoiceNotifications: true, voiceNotificationRepeatMinutes: 10 });
+      assert.equal(preference.status, 200);
+      assert.equal(preference.body.data.repeatVoiceNotifications, true);
+      assert.equal(preference.body.data.voiceNotificationRepeatMinutes, 10);
+      assert.equal(scheduled.length, 1);
+      assert.equal(scheduled[0].payload.messageId, repeatMessage._id.toString());
+      assert.equal(scheduled[0].payload.sequence, 1);
+      assert.equal(scheduled[0].options.delay, 10 * 60 * 1000);
+
+      notificationService.sendToUser = async () => ({ success: true, sentCount: 1 });
+      const sent = await messageService.sendVoiceRepeatNotification({
+        messageId: repeatMessage._id.toString(), userId: recipient._id.toString(), sequence: 1,
+      });
+      assert.deepEqual(sent, { sent: true, count: 1 });
+      const recorded = await Message.findById(repeatMessage._id).lean();
+      assert.equal(recorded.recipientStatuses[0].voiceNotificationRepeatCount, 1);
+      assert.ok(recorded.recipientStatuses[0].voiceNotificationRepeatSentAt);
+      assert.equal(scheduled.at(-1).payload.sequence, 2);
+
+      await messageService.updateMessageStatus(repeatMessage._id, recipient._id, 'SEEN');
+      const stopped = await messageService.sendVoiceRepeatNotification({
+        messageId: repeatMessage._id.toString(), userId: recipient._id.toString(), sequence: 2,
+      });
+      assert.equal(stopped.skipped, true);
+      const afterSeen = await Message.findById(repeatMessage._id).lean();
+      assert.equal(afterSeen.recipientStatuses[0].voiceNotificationRepeatCount, 1);
+    } finally {
+      queue.enqueueVoiceRepeatJob = originalEnqueue;
+      notificationService.sendToUser = originalSend;
+      await Message.deleteOne({ _id: repeatMessage._id });
+      await Conversation.updateOne({ _id: conversation._id }, { $pull: { userPreferences: { userId: recipient._id } } });
+    }
   });
 
   it('deletes selected sender-owned messages for everyone and preserves tombstones', async () => {

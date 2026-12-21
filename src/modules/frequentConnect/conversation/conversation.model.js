@@ -48,6 +48,8 @@ const conversationSchema = new mongoose.Schema(
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
         pinned: { type: Boolean, default: false },
         muted: { type: Boolean, default: false },
+        repeatVoiceNotifications: { type: Boolean, default: false },
+        voiceNotificationRepeatMinutes: { type: Number, enum: [10, 20], default: 10 },
         _id: false,
       },
     ],

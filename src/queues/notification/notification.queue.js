@@ -60,6 +60,27 @@ const enqueueBroadcastJob = async (campaignId, options = {}) => {
   return { id: `mem_camp_${Date.now()}`, result };
 };
 
+const enqueueVoiceRepeatJob = async (payload, options = {}) => {
+  const delay = Math.max(0, options.delay || 0);
+  if (isRedisAvailable()) {
+    if (options.replaceExisting && options.jobId) {
+      const existing = await notificationQueue.getJob(options.jobId);
+      if (existing) await existing.remove().catch(() => {});
+    }
+    return notificationQueue.add('dispatch-voice-repeat', payload, {
+      delay,
+      jobId: options.jobId,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
+    });
+  }
+  const { processVoiceRepeatJob } = require('./notification.worker');
+  setTimeout(() => processVoiceRepeatJob({ data: payload }).catch((err) =>
+    console.error('[FC Voice Repeat Fallback Error]:', err.message)
+  ), delay);
+  return { id: options.jobId || `mem_voice_repeat_${Date.now()}`, deferred: true };
+};
+
 // Wire queue producer into the Central Notification Dispatcher
 notificationDispatcher.registerQueueHandler(enqueueNotificationJob);
 
@@ -67,4 +88,5 @@ module.exports = {
   notificationQueue,
   enqueueNotificationJob,
   enqueueBroadcastJob,
+  enqueueVoiceRepeatJob,
 };

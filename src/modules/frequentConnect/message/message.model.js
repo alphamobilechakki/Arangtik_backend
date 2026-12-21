@@ -26,6 +26,8 @@ const recipientStatusSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    voiceNotificationRepeatCount: { type: Number, default: 0, min: 0 },
+    voiceNotificationRepeatSentAt: { type: Date, default: null },
   },
   { _id: false }
 );

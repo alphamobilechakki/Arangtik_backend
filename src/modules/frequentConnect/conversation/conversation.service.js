@@ -130,6 +130,8 @@ class ConversationService {
       const preference = (conv.userPreferences || []).find((p) => p.userId.toString() === userId.toString());
       conv.isPinned = Boolean(preference?.pinned);
       conv.isMuted = Boolean(preference?.muted);
+      conv.repeatVoiceNotifications = Boolean(preference?.repeatVoiceNotifications);
+      conv.voiceNotificationRepeatMinutes = preference?.voiceNotificationRepeatMinutes || 10;
       conv.unreadCount = unreadByConversation.get(conv._id.toString()) || 0;
       const effective = await this.resolveEffectiveAutoDelete(conv);
       conv.effectiveAutoDelete = effective;
@@ -237,21 +239,35 @@ class ConversationService {
     const conversation = await Conversation.findOne({ _id: conversationId, participants: userId });
     if (!conversation) throw new ApiError(404, 'Conversation not found');
     const allowed = {};
-    for (const key of ['pinned', 'muted']) {
+    for (const key of ['pinned', 'muted', 'repeatVoiceNotifications']) {
       if (updates[key] !== undefined) {
         if (typeof updates[key] !== 'boolean') throw new ApiError(400, `${key} must be a boolean`);
         allowed[key] = updates[key];
       }
     }
-    if (!Object.keys(allowed).length) throw new ApiError(400, 'Provide pinned and/or muted');
+    if (updates.voiceNotificationRepeatMinutes !== undefined) {
+      const minutes = Number(updates.voiceNotificationRepeatMinutes);
+      if (![10, 20].includes(minutes)) throw new ApiError(400, 'voiceNotificationRepeatMinutes must be 10 or 20');
+      allowed.voiceNotificationRepeatMinutes = minutes;
+    }
+    if (!Object.keys(allowed).length) throw new ApiError(400, 'Provide a supported conversation preference');
     let preference = conversation.userPreferences.find((p) => p.userId.toString() === userId.toString());
     if (!preference) {
-      conversation.userPreferences.push({ userId, pinned: false, muted: false });
+      conversation.userPreferences.push({ userId, pinned: false, muted: false, repeatVoiceNotifications: false });
       preference = conversation.userPreferences[conversation.userPreferences.length - 1];
     }
     Object.assign(preference, allowed);
     await conversation.save();
-    return { conversationId, pinned: preference.pinned, muted: preference.muted };
+    if (allowed.repeatVoiceNotifications === true || allowed.voiceNotificationRepeatMinutes !== undefined || allowed.muted === false) {
+      await require('../message/message.service').schedulePendingVoiceRepeats(conversationId, userId);
+    }
+    return {
+      conversationId,
+      pinned: preference.pinned,
+      muted: preference.muted,
+      repeatVoiceNotifications: preference.repeatVoiceNotifications,
+      voiceNotificationRepeatMinutes: preference.voiceNotificationRepeatMinutes,
+    };
   }
 
   /**
@@ -330,6 +346,9 @@ class ConversationService {
     }
 
     const effective = await this.resolveEffectiveAutoDelete(conversation);
+    const ownPreference = (conversation.userPreferences || []).find((p) => p.userId.toString() === userId.toString());
+    conversation.repeatVoiceNotifications = Boolean(ownPreference?.repeatVoiceNotifications);
+    conversation.voiceNotificationRepeatMinutes = ownPreference?.voiceNotificationRepeatMinutes || 10;
     conversation.effectiveAutoDelete = effective;
     conversation.autoDelete = effective.enabled;
     if (effective.minutes) {
