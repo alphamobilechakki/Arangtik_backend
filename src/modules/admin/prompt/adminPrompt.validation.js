@@ -26,7 +26,7 @@ const validateUsageRange = (req, res, next) => {
 };
 
 const validateImageUsage = (req, res, next) => {
-  const { days = '30', feature = 'all', page = '1', limit = '10' } = req.query;
+  const { days = '30', feature = 'all', page = '1', limit = '10', includeRecords = 'true' } = req.query;
   const parsedPage = Number(page);
   const parsedLimit = Number(limit);
   if (!['1', '7', '30', '90', 'all'].includes(String(days))) {
@@ -41,7 +41,10 @@ const validateImageUsage = (req, res, next) => {
   if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
     throw new ApiError(400, 'limit must be an integer between 1 and 100');
   }
-  req.imageUsageQuery = { days: String(days), feature: String(feature), page: parsedPage, limit: parsedLimit };
+  if (!['true', 'false'].includes(String(includeRecords))) {
+    throw new ApiError(400, 'includeRecords must be true or false');
+  }
+  req.imageUsageQuery = { days: String(days), feature: String(feature), page: parsedPage, limit: parsedLimit, includeRecords: String(includeRecords) === 'true' };
   next();
 };
 

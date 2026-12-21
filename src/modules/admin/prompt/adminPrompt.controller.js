@@ -27,6 +27,15 @@ const getOpenAiPerImageUsage = asyncHandler(async (req, res) => {
   return ApiResponse.success(res, result, 'OpenAI per-input-image usage retrieved successfully');
 });
 
+const getOpenAiImageDetails = asyncHandler(async (req, res) => {
+  const result = await adminPromptService.getOpenAiImageDetails({
+    feature: req.query.feature,
+    requestId: req.query.requestId,
+    sourceImageKey: req.query.sourceImageKey,
+  });
+  return ApiResponse.success(res, result, 'OpenAI image pipeline details retrieved successfully');
+});
+
 module.exports = {
   getClothPrompts: listPrompts('cloth', 'Cloth'),
   getJewelleryPrompts: listPrompts('jewellery', 'Jewellery'),
@@ -35,4 +44,5 @@ module.exports = {
   getUsageAnalytics,
   getImageUsage,
   getOpenAiPerImageUsage,
+  getOpenAiImageDetails,
 };

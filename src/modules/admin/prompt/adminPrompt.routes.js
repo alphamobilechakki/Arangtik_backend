@@ -10,6 +10,7 @@ router.get('/analytics', controller.getAnalytics);
 router.get('/usage', validateUsageRange, controller.getUsageAnalytics);
 router.get('/usage/images', validateImageUsage, controller.getImageUsage);
 router.get('/usage/openai-per-image', validateUsageRange, controller.getOpenAiPerImageUsage);
+router.get('/usage/openai-image-details', controller.getOpenAiImageDetails);
 router.get('/cloth', validatePagination, controller.getClothPrompts);
 router.get('/jewellery', validatePagination, controller.getJewelleryPrompts);
 router.get('/tryon', validatePagination, controller.getTryonPrompts);

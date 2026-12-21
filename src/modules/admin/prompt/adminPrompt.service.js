@@ -211,7 +211,7 @@ const getUsageAnalytics = async ({ days = '30' } = {}) => {
   };
 };
 
-const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 10 } = {}) => {
+const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 10, includeRecords = true } = {}) => {
   const now = new Date();
   const dateFilter = days === 'all' ? {} : {
     __imageDate: {
@@ -268,7 +268,7 @@ const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 1
               promptSamples: { $sum: { $cond: [{ $ne: ['$__promptCharacters', null] }, 1, 0] } },
             },
           }],
-          records: [
+          records: includeRecords ? [
             { $sort: { __imageDate: -1, _id: -1 } },
             { $limit: recordLimit },
             {
@@ -300,7 +300,7 @@ const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 1
                 generationParameters: '$generation_parameters',
               },
             },
-          ],
+          ] : [],
           total: [{ $count: 'count' }],
         },
       },
@@ -453,8 +453,6 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
                 costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
                 promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
-                sampleSystemPrompt: { $first: '$prompt' },
-                sampleUserContent: { $first: '$user_content' },
                 systemPromptCharacters: { $sum: { $ifNull: ['$__systemPromptCharacters', 0] } },
                 userPromptCharacters: { $sum: { $ifNull: ['$__userPromptCharacters', 0] } },
               },
@@ -497,8 +495,6 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
                 costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
                 promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
-                sampleSystemPrompt: { $first: '$prompt' },
-                sampleUserContent: { $first: '$user_content' },
               },
             },
             {
@@ -517,8 +513,6 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 costImagesMeasured: { $sum: { $cond: [{ $gt: ['$costCalls', 0] }, '$sourceImages', 0] } },
                 costCalls: { $sum: '$costCalls' },
                 promptCharacters: { $sum: '$promptCharacters' },
-                sampleSystemPrompt: { $first: '$sampleSystemPrompt' },
-                sampleUserContent: { $first: '$sampleUserContent' },
               },
             },
             { $sort: { requests: -1, _id: 1 } },
@@ -544,8 +538,6 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
                 stages: { $addToSet: '$__stage' },
                 sampleStage: { $first: '$__stage' },
-                sampleSystemPrompt: { $first: '$prompt' },
-                sampleUserContent: { $first: '$user_content' },
               },
             },
             { $sort: { date: -1, promptCount: -1 } },
@@ -570,8 +562,6 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 outputTokens: '$__outputTokens',
                 totalTokens: '$__totalTokens',
                 estimatedCostUsd: '$__cost',
-                prompt: 1,
-                userContent: '$user_content',
               },
             },
           ],
@@ -618,8 +608,6 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
         costUnavailableCalls: Math.max(0, (item.promptCount || 0) - (item.costCalls || 0)),
         stages: item.stages || [],
         sampleStage: item.sampleStage || 'unknown',
-        sampleSystemPrompt: item.sampleSystemPrompt || '',
-        sampleUserContent: item.sampleUserContent || [],
       })),
       stages: (result.stages || []).map((stage) => ({
         stage: stage._id || 'unknown',
@@ -634,10 +622,8 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
         costPerImageUsd: stage.costImagesMeasured ? stage.costUsd / stage.costImagesMeasured : null,
         costPerCallUsd: stage.costCalls ? stage.costUsd / stage.costCalls : null,
         costUnavailableCalls: Math.max(0, (stage.calls || 0) - (stage.costCalls || 0)),
-        sampleSystemPrompt: stage.sampleSystemPrompt || '',
-        sampleUserContent: stage.sampleUserContent || [],
       })),
-      recentCalls: result.calls || [],
+      recentCalls: (result.calls || []).map(({ prompt, userContent, ...metadata }) => metadata),
     };
   }));
 
@@ -667,6 +653,45 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
     features,
     recentCalls,
   };
+};
+
+// Full prompt bodies are intentionally fetched only when an admin opens one image.
+const getOpenAiImageDetails = async ({ feature, requestId, sourceImageKey }) => {
+  const collectionName = PROMPT_COLLECTIONS[feature];
+  if (!collectionName || !requestId || !sourceImageKey) {
+    throw new ApiError(400, 'feature, requestId and sourceImageKey are required');
+  }
+  const requestIds = [requestId];
+  if (mongoose.Types.ObjectId.isValid(requestId)) {
+    const objectId = new mongoose.Types.ObjectId(requestId);
+    if (!requestIds.some((value) => value instanceof mongoose.Types.ObjectId && value.equals(objectId))) {
+      requestIds.push(objectId);
+    }
+  }
+  const rows = await getCollection(collectionName).find({
+    kind: 'call',
+    provider: { $regex: /^openai$/i },
+    request_id: { $in: requestIds },
+    source_image_key: sourceImageKey,
+  }, {
+    projection: {
+      _id: 1, request_id: 1, created_at: 1, stage: 1, response_model: 1, model: 1,
+      prompt: 1, user_content: 1, input_tokens: 1, output_tokens: 1, total_tokens: 1,
+      estimated_cost_usd: 1, prompt_characters: 1, system_prompt_characters: 1,
+      user_prompt_characters: 1, status: 1, provider: 1,
+    },
+  }).sort({ created_at: 1, _id: 1 }).limit(100).toArray();
+  return rows.map((row) => ({
+    _id: String(row._id), requestId: row.request_id || null,
+    date: row.created_at || null, stage: row.stage || 'unknown',
+    model: row.response_model || row.model || 'unknown', provider: row.provider || 'openai',
+    prompt: row.prompt || '', userContent: row.user_content || [],
+    inputTokens: row.input_tokens ?? null, outputTokens: row.output_tokens ?? null,
+    totalTokens: row.total_tokens ?? null, estimatedCostUsd: row.estimated_cost_usd ?? null,
+    promptCharacters: row.prompt_characters ?? null,
+    systemPromptCharacters: row.system_prompt_characters ?? null,
+    userPromptCharacters: row.user_prompt_characters ?? null, status: row.status || null,
+  }));
 };
 
 const parsePagination = ({ page = 1, limit = 20 } = {}) => {
@@ -733,4 +758,4 @@ const getAnalytics = async () => {
   };
 };
 
-module.exports = { getPromptRecords, getAnalytics, getUsageAnalytics, getImageUsage, getOpenAiPerImageUsage };
+module.exports = { getPromptRecords, getAnalytics, getUsageAnalytics, getImageUsage, getOpenAiPerImageUsage, getOpenAiImageDetails };
