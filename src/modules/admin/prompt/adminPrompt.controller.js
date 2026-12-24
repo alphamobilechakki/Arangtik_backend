@@ -13,8 +13,13 @@ const getAnalytics = asyncHandler(async (req, res) => {
 });
 
 const getUsageAnalytics = asyncHandler(async (req, res) => {
-  const result = await adminPromptService.getUsageAnalytics({ days: req.query.days || '30' });
+  const result = await adminPromptService.getUsageAnalytics(req.usageQuery || { days: req.query.days || '30' });
   return ApiResponse.success(res, result, 'OpenAI usage analytics retrieved successfully');
+});
+
+const getUsageRequests = asyncHandler(async (req, res) => {
+  const result = await adminPromptService.getUsageRequests(req.usageRequestsQuery || req.query);
+  return ApiResponse.success(res, result, 'Request-level AI usage retrieved successfully');
 });
 
 const getImageUsage = asyncHandler(async (req, res) => {
@@ -23,7 +28,7 @@ const getImageUsage = asyncHandler(async (req, res) => {
 });
 
 const getOpenAiPerImageUsage = asyncHandler(async (req, res) => {
-  const result = await adminPromptService.getOpenAiPerImageUsage({ days: req.query.days || '30' });
+  const result = await adminPromptService.getOpenAiPerImageUsage(req.usageQuery || { days: req.query.days || '30' });
   return ApiResponse.success(res, result, 'OpenAI per-input-image usage retrieved successfully');
 });
 
@@ -42,6 +47,7 @@ module.exports = {
   getTryonPrompts: listPrompts('tryon', 'Try-on'),
   getAnalytics,
   getUsageAnalytics,
+  getUsageRequests,
   getImageUsage,
   getOpenAiPerImageUsage,
   getOpenAiImageDetails,

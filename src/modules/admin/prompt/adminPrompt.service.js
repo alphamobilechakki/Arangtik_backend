@@ -1,225 +1,819 @@
 const mongoose = require('mongoose');
 const ApiError = require('../../../utils/apiError');
+const {
+  PROMPT_COLLECTIONS,
+  firstValue,
+  numericValue,
+  dateValue,
+  resolveDateRange,
+  estimateGroupCost,
+  normalizeTelemetryStages,
+  computePromptSimilarityStats,
+} = require('./adminPromptUsage.helpers');
 
-const PROMPT_COLLECTIONS = {
-  cloth: 'cloth_prompts',
-  jewellery: 'jewellery_prompts',
-  tryon: 'tryon_prompts',
-};
-
-// Standard API token rates in USD per million tokens. Review these rates when
-// OpenAI changes pricing; models without a rate require a stored cost field.
-const TOKEN_RATES_USD_PER_MILLION = {
-  'gpt-4o': { input: 2.5, cachedInput: 1.25, output: 10 },
-  'gpt-4o-mini': { input: 0.15, cachedInput: 0.075, output: 0.6 },
-  'gpt-4.1': { input: 2, cachedInput: 0.5, output: 8 },
-  'gpt-4.1-mini': { input: 0.4, cachedInput: 0.1, output: 1.6 },
-  'gpt-4.1-nano': { input: 0.1, cachedInput: 0.025, output: 0.4 },
-};
-
-const firstValue = (...fields) => ({ $ifNull: fields });
-const numericValue = (...fields) => ({
-  $convert: {
-    input: fields.length === 1 ? fields[0] : firstValue(...fields),
-    to: 'double',
-    onError: null,
-    onNull: null,
-  },
-});
+const getCollection = (name) => mongoose.connection.collection(name);
 
 const usageCostAccumulators = () => ({
   calls: { $sum: 1 },
+  failedCalls: { $sum: { $cond: [{ $eq: ['$__usageStatus', 'failed'] }, 1, 0] } },
   inputTokens: { $sum: { $ifNull: ['$__usageInputTokens', 0] } },
   inputTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageInputTokens', null] }, 1, 0] } },
   outputTokens: { $sum: { $ifNull: ['$__usageOutputTokens', 0] } },
   outputTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageOutputTokens', null] }, 1, 0] } },
   cachedInputTokens: { $sum: { $ifNull: ['$__usageCachedTokens', 0] } },
+  imageTokens: { $sum: { $ifNull: ['$__usageImageTokens', 0] } },
+  imageTokenRecords: { $sum: { $cond: [{ $ne: ['$__usageImageTokens', null] }, 1, 0] } },
   costUsd: { $sum: { $ifNull: ['$__usageCost', 0] } },
   costRecords: { $sum: { $cond: [{ $ne: ['$__usageCost', null] }, 1, 0] } },
   inputTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageInputTokens', 0] }, 0] } },
   outputTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageOutputTokens', 0] }, 0] } },
   cachedTokensWithoutCost: { $sum: { $cond: [{ $eq: ['$__usageCost', null] }, { $ifNull: ['$__usageCachedTokens', 0] }, 0] } },
-  tokenRecordsWithoutCost: { $sum: { $cond: [{
-    $and: [
-      { $eq: ['$__usageCost', null] },
-      { $ne: ['$__usageInputTokens', null] },
-      { $ne: ['$__usageOutputTokens', null] },
-    ],
-  }, 1, 0] } },
+  tokenRecordsWithoutCost: {
+    $sum: {
+      $cond: [{
+        $and: [
+          { $eq: ['$__usageCost', null] },
+          { $ne: ['$__usageInputTokens', null] },
+          { $ne: ['$__usageOutputTokens', null] },
+        ],
+      }, 1, 0],
+    },
+  },
 });
 
-const buildUsagePipeline = (dateFilter) => [
-  {
-    $addFields: {
-      __usageProvider: firstValue('$provider', '$provider_name', '$metadata.provider'),
-      __usageModel: firstValue('$model', '$model_used', '$openai_model', '$metadata.model'),
-      __usageStage: firstValue('$stage', '$endpoint', '$feature', '$kind', 'unknown'),
-      __usageDate: {
-        $convert: {
-          input: firstValue('$created_at', '$createdAt', '$timestamp', '$date'),
-          to: 'date',
-          onError: null,
-          onNull: null,
-        },
-      },
-      __usageInputTokens: numericValue('$input_tokens', '$inputTokens', '$prompt_tokens', '$usage.input_tokens', '$usage.prompt_tokens'),
-      __usageOutputTokens: numericValue('$output_tokens', '$outputTokens', '$completion_tokens', '$usage.output_tokens', '$usage.completion_tokens'),
-      __usageCachedTokens: numericValue('$cached_input_tokens', '$cachedInputTokens', '$usage.prompt_tokens_details.cached_tokens'),
-      __usageCost: numericValue('$estimated_cost_usd', '$estimatedCostUsd', '$cost_usd', '$costUsd', '$usage.cost_usd'),
-      __usageLatency: numericValue('$latency_ms', '$latencyMs', '$duration_ms', '$durationMs'),
-      __usageCacheHit: {
-        $switch: {
-          branches: [
-            { case: { $in: [firstValue('$cache_hit', '$cacheHit', '$cached', '$metadata.cache_hit'), [true, 1, 'hit', 'HIT', 'true']] }, then: true },
-            { case: { $in: [firstValue('$cache_hit', '$cacheHit', '$cached', '$metadata.cache_hit'), [false, 0, 'miss', 'MISS', 'false']] }, then: false },
-          ],
-          default: null,
-        },
-      },
-    },
-  },
-  {
-    $match: {
-      ...(Object.keys(dateFilter).length ? { __usageDate: dateFilter.__usageDate } : {}),
-      $or: [
-        { __usageProvider: { $regex: /^openai$/i } },
-        { __usageModel: { $regex: /^gpt-/i } },
-      ],
-    },
-  },
-  {
-    $facet: {
-      rows: [{
-        $group: {
-          _id: { model: { $ifNull: ['$__usageModel', 'unknown'] }, stage: '$__usageStage' },
-          ...usageCostAccumulators(),
-          latencyTotalMs: { $sum: { $ifNull: ['$__usageLatency', 0] } },
-          latencyRecords: { $sum: { $cond: [{ $ne: ['$__usageLatency', null] }, 1, 0] } },
-          cacheHits: { $sum: { $cond: [{ $eq: ['$__usageCacheHit', true] }, 1, 0] } },
-          cacheMisses: { $sum: { $cond: [{ $eq: ['$__usageCacheHit', false] }, 1, 0] } },
-          cacheRecords: { $sum: { $cond: [{ $in: ['$__usageCacheHit', [true, false]] }, 1, 0] } },
-        },
-      }],
-      dailyTrend: [
-        { $match: { __usageDate: { $ne: null } } },
-        {
-          $group: {
-            _id: {
-              date: { $dateToString: { format: '%Y-%m-%d', date: '$__usageDate', timezone: 'UTC' } },
-              model: { $ifNull: ['$__usageModel', 'unknown'] },
+const buildUsagePipeline = (dateRange, filters = {}) => {
+  const preMatch = [];
+  if (filters.model) {
+    preMatch.push({ __usageModel: { $regex: filters.model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } });
+  }
+  if (filters.requestId) {
+    preMatch.push({ __usageRequestId: filters.requestId });
+  }
+  if (filters.jobId) {
+    preMatch.push({ __usageJobId: filters.jobId });
+  }
+
+  return [
+    ...normalizeTelemetryStages(dateRange),
+    ...(preMatch.length ? [{ $match: { $and: preMatch } }] : []),
+    {
+      $facet: {
+        // 1. Actual OpenAI calls ONLY (strictly excludes kind:"cache", provider:"application", kind:"generated")
+        rows: [
+          { $match: { __isOpenAiCall: true } },
+          {
+            $group: {
+              _id: { model: { $ifNull: ['$__usageModel', 'unknown'] }, stage: '$__usageStage' },
+              ...usageCostAccumulators(),
+              latencyTotalMs: { $sum: { $ifNull: ['$__usageLatency', 0] } },
+              latencyRecords: { $sum: { $cond: [{ $ne: ['$__usageLatency', null] }, 1, 0] } },
+              cacheMisses: {
+                $sum: {
+                  $cond: [{
+                    $or: [
+                      { $eq: ['$__usageCacheStatus', 'miss'] },
+                      { $and: [{ $eq: ['$__usageCacheStatus', ''] }, { $eq: ['$__usageLegacyCacheHit', false] }] },
+                    ],
+                  }, 1, 0],
+                },
+              },
+              legacyCacheHits: {
+                $sum: {
+                  $cond: [{ $and: [{ $eq: ['$__usageCacheStatus', ''] }, { $eq: ['$__usageLegacyCacheHit', true] }] }, 1, 0],
+                },
+              },
+              singlePassValidationCalls: {
+                $sum: {
+                  $cond: [{
+                    $regexMatch: { input: { $ifNull: ['$__usageStage', ''] }, regex: '^upload_validation_', options: 'i' },
+                  }, 1, 0],
+                },
+              },
+              explicitFallbacks: { $sum: { $cond: ['$__usageIsFallbackFlag', 1, 0] } },
             },
-            ...usageCostAccumulators(),
           },
-        },
-      ],
+        ],
+        // 2. Logical cache & single-pass avoided events from kind:"cache"
+        cacheSummary: [
+          { $match: { __isCacheDoc: true } },
+          {
+            $addFields: {
+              __evCount: { $ifNull: ['$__usageAvoidedCalls', 1] },
+              __isSinglePassAvoidance: { $eq: ['$__usageCacheSource', 'single_pass_validation'] },
+            },
+          },
+          {
+            $group: {
+              _id: { stage: '$__usageStage', source: { $ifNull: ['$__usageCacheSource', 'unknown'] } },
+              rawDocs: { $sum: 1 },
+              avoidedCalls: { $sum: '$__evCount' },
+              cacheHits: { $sum: { $cond: ['$__isSinglePassAvoidance', 0, '$__evCount'] } },
+              singlePassAvoided: { $sum: { $cond: ['$__isSinglePassAvoidance', '$__evCount', 0] } },
+              estimatedSavedUsd: { $sum: { $ifNull: ['$__usageSavedUsd', 0] } },
+              savedInputTokens: { $sum: { $ifNull: ['$__usageSavedTokens', 0] } },
+              savedOutputTokens: { $sum: { $ifNull: ['$__usageSavedOutputTokens', 0] } },
+              latencyTotalMs: { $sum: { $ifNull: ['$__usageLatency', 0] } },
+              latencyRecords: { $sum: { $cond: [{ $ne: ['$__usageLatency', null] }, 1, 0] } },
+            },
+          },
+        ],
+        // 3. Daily / Weekly / Monthly trends (calls vs avoided + actual spend vs saved)
+        dailyTrend: [
+          { $match: { __usageDate: { $ne: null }, $or: [{ __isOpenAiCall: true }, { __isCacheDoc: true }] } },
+          {
+            $group: {
+              _id: {
+                date: { $dateToString: { format: '%Y-%m-%d', date: '$__usageDate', timezone: 'UTC' } },
+                model: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageModel', 'unknown'] }, '__cache__'] },
+              },
+              calls: { $sum: { $cond: ['$__isOpenAiCall', 1, 0] } },
+              avoidedCalls: { $sum: { $cond: ['$__isCacheDoc', { $ifNull: ['$__usageAvoidedCalls', 1] }, 0] } },
+              estimatedSavedUsd: { $sum: { $cond: ['$__isCacheDoc', { $ifNull: ['$__usageSavedUsd', 0] }, 0] } },
+              costUsd: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageCost', 0] }, 0] } },
+              costRecords: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $ne: ['$__usageCost', null] }] }, 1, 0] } },
+              inputTokensWithoutCost: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $eq: ['$__usageCost', null] }] }, { $ifNull: ['$__usageInputTokens', 0] }, 0] } },
+              outputTokensWithoutCost: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $eq: ['$__usageCost', null] }] }, { $ifNull: ['$__usageOutputTokens', 0] }, 0] } },
+              cachedTokensWithoutCost: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $eq: ['$__usageCost', null] }] }, { $ifNull: ['$__usageCachedTokens', 0] }, 0] } },
+              tokenRecordsWithoutCost: {
+                $sum: {
+                  $cond: [{
+                    $and: [
+                      '$__isOpenAiCall',
+                      { $eq: ['$__usageCost', null] },
+                      { $ne: ['$__usageInputTokens', null] },
+                      { $ne: ['$__usageOutputTokens', null] },
+                    ],
+                  }, 1, 0],
+                },
+              },
+            },
+          },
+        ],
+        // 4. Flux / generated assets summary without double-counting Flux calls + generated docs
+        requestAggregates: [
+          { $match: { __usageRequestId: { $ne: null } } },
+          {
+            $group: {
+              _id: '$__usageRequestId',
+              createdAt: { $min: '$__usageDate' },
+              jobId: { $max: '$__usageJobId' },
+              ownerId: { $max: '$__usageOwnerId' },
+              openAiCalls: { $sum: { $cond: ['$__isOpenAiCall', 1, 0] } },
+              failedOpenAiCalls: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $eq: ['$__usageStatus', 'failed'] }] }, 1, 0] } },
+              inputTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageInputTokens', 0] }, 0] } },
+              outputTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageOutputTokens', 0] }, 0] } },
+              cachedInputTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageCachedTokens', 0] }, 0] } },
+              imageTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageImageTokens', 0] }, 0] } },
+              openAiCostUsd: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageCost', 0] }, 0] } },
+              openAiCostRecords: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $ne: ['$__usageCost', null] }] }, 1, 0] } },
+              cacheHits: {
+                $sum: {
+                  $cond: [
+                    { $and: ['$__isCacheDoc', { $ne: ['$__usageCacheSource', 'single_pass_validation'] }] },
+                    { $ifNull: ['$__usageAvoidedCalls', 1] },
+                    0,
+                  ],
+                },
+              },
+              singlePassAvoided: {
+                $sum: {
+                  $cond: [
+                    { $and: ['$__isCacheDoc', { $eq: ['$__usageCacheSource', 'single_pass_validation'] }] },
+                    { $ifNull: ['$__usageAvoidedCalls', 1] },
+                    0,
+                  ],
+                },
+              },
+              cacheMisses: {
+                $sum: {
+                  $cond: [{
+                    $and: [
+                      '$__isOpenAiCall',
+                      {
+                        $or: [
+                          { $eq: ['$__usageCacheStatus', 'miss'] },
+                          { $and: [{ $eq: ['$__usageCacheStatus', ''] }, { $eq: ['$__usageLegacyCacheHit', false] }] },
+                        ],
+                      },
+                    ],
+                  }, 1, 0],
+                },
+              },
+              avoidedCalls: { $sum: { $cond: ['$__isCacheDoc', { $ifNull: ['$__usageAvoidedCalls', 1] }, 0] } },
+              estimatedSavedUsd: { $sum: { $cond: ['$__isCacheDoc', { $ifNull: ['$__usageSavedUsd', 0] }, 0] } },
+              singlePassCalls: {
+                $sum: {
+                  $cond: [{
+                    $and: [
+                      '$__isOpenAiCall',
+                      { $regexMatch: { input: { $ifNull: ['$__usageStage', ''] }, regex: '^upload_validation_', options: 'i' } },
+                    ],
+                  }, 1, 0],
+                },
+              },
+              explicitFallbacks: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', '$__usageIsFallbackFlag'] }, 1, 0] } },
+              generatedImages: { $sum: { $cond: ['$__isGeneratedDoc', { $ifNull: ['$output_image_count', 1] }, 0] } },
+              generatedCredits: { $sum: { $cond: ['$__isGeneratedDoc', { $ifNull: ['$__usageCredits', 0] }, 0] } },
+              fluxCallCredits: { $sum: { $cond: ['$__isFluxCall', { $ifNull: ['$__usageCredits', 0] }, 0] } },
+              generatedPrompt: { $max: { $cond: ['$__isGeneratedDoc', firstValue('$submitted_prompt', '$prompt', null), null] } },
+              latencyTotalMs: { $sum: { $ifNull: ['$__usageLatency', 0] } },
+              models: { $addToSet: { $cond: ['$__isOpenAiCall', '$__usageModel', '$$REMOVE'] } },
+              stages: { $addToSet: '$__usageStage' },
+              cacheSources: { $addToSet: { $cond: ['$__isCacheDoc', '$__usageCacheSource', '$$REMOVE'] } },
+              statuses: { $addToSet: { $cond: [{ $ne: ['$__usageStatus', ''] }, '$__usageStatus', '$$REMOVE'] } },
+            },
+          },
+        ],
+      },
     },
-  },
-];
-
-const estimateGroupCost = (modelName, group) => {
-  const pricedModel = String(modelName).toLowerCase().replace(/-\d{4}-\d{2}-\d{2}$/, '');
-  const rates = TOKEN_RATES_USD_PER_MILLION[pricedModel];
-  const explicitCost = group.costRecords > 0;
-  const estimatedCostUsd = explicitCost || (rates && group.tokenRecordsWithoutCost > 0)
-    ? group.costUsd + (rates && group.tokenRecordsWithoutCost > 0
-      ? ((Math.max(0, group.inputTokensWithoutCost - group.cachedTokensWithoutCost) * rates.input)
-        + (group.cachedTokensWithoutCost * rates.cachedInput)
-        + (group.outputTokensWithoutCost * rates.output)) / 1_000_000
-      : 0)
-    : null;
-
-  return { explicitCost, estimatedCostUsd };
+  ];
 };
 
-const getUsageAnalytics = async ({ days = '30' } = {}) => {
-  const now = new Date();
-  const dateFilter = days === 'all' ? {} : {
-    __usageDate: {
-      $gte: days === '1'
-        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-        : new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000),
-    },
-  };
-  const collections = await Promise.all(Object.entries(PROMPT_COLLECTIONS).map(async ([feature, name]) => {
-    const [result = { rows: [], dailyTrend: [] }] = await getCollection(name).aggregate(buildUsagePipeline(dateFilter)).toArray();
-    const rows = result.rows.map((group) => {
+// Look up optional Try-On source context (AiLook vs AiSuggestion + display name) without counting them as calls
+const correlateTryonJobs = async (jobIds = []) => {
+  const cleanIds = [...new Set(jobIds.filter(Boolean))];
+  if (!cleanIds.length) return { byJobId: new Map(), hasTelemetry: true };
+  const [looks, suggestions] = await Promise.all([
+    getCollection('ailooks').find(
+      { pythonJobId: { $in: cleanIds } },
+      { projection: { _id: 1, userId: 1, status: 1, pythonJobId: 1, poseId: 1, createdAt: 1, updatedAt: 1 } },
+    ).toArray().catch(() => []),
+    getCollection('aisuggestions').find(
+      { pythonJobId: { $in: cleanIds } },
+      { projection: { _id: 1, userId: 1, status: 1, pythonJobId: 1, eventType: 1, createdAt: 1, updatedAt: 1 } },
+    ).toArray().catch(() => []),
+  ]);
+  const userIds = [...new Set([...looks, ...suggestions].map((d) => d.userId).filter(Boolean))];
+  const users = userIds.length
+    ? await getCollection('users').find(
+      { _id: { $in: userIds } },
+      { projection: { _id: 1, name: 1 } },
+    ).toArray().catch(() => [])
+    : [];
+  const userNameMap = new Map(users.map((u) => [String(u._id), u.name || 'User']));
+  const byJobId = new Map();
+  for (const look of looks) {
+    byJobId.set(look.pythonJobId, {
+      subFeature: 'ai_stylist',
+      lookId: String(look._id),
+      userId: look.userId ? String(look.userId) : null,
+      userName: look.userId ? (userNameMap.get(String(look.userId)) || null) : null,
+      status: look.status || null,
+      usedSavedPose: Boolean(look.poseId),
+      durationMs: look.createdAt && look.updatedAt ? Math.max(0, new Date(look.updatedAt) - new Date(look.createdAt)) : null,
+    });
+  }
+  for (const sug of suggestions) {
+    byJobId.set(sug.pythonJobId, {
+      subFeature: 'ai_suggestion',
+      suggestionId: String(sug._id),
+      userId: sug.userId ? String(sug.userId) : null,
+      userName: sug.userId ? (userNameMap.get(String(sug.userId)) || null) : null,
+      status: sug.status || null,
+      usedSavedPose: false,
+      durationMs: sug.createdAt && sug.updatedAt ? Math.max(0, new Date(sug.updatedAt) - new Date(sug.createdAt)) : null,
+    });
+  }
+  return { byJobId };
+};
+
+const toPeriodKey = (dateStr, granularity) => {
+  if (granularity === 'monthly') return dateStr.slice(0, 7);
+  if (granularity === 'weekly') {
+    const dt = new Date(`${dateStr}T00:00:00Z`);
+    const day = dt.getUTCDay() || 7;
+    dt.setUTCDate(dt.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+    return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  }
+  return dateStr;
+};
+
+const getUsageAnalytics = async (filters = {}) => {
+  const {
+    days = '30',
+    startDate = '',
+    endDate = '',
+    feature: featureFilter = 'all',
+    provider: providerFilter = 'all',
+    granularity = 'daily',
+    cacheSource = '',
+    user = '',
+    requestId = '',
+    jobId = '',
+    status = '',
+    model = '',
+  } = filters;
+  const dateRange = resolveDateRange({ days, startDate, endDate });
+
+  const collections = await Promise.all(
+    Object.entries(PROMPT_COLLECTIONS).map(async ([feature, name]) => {
+      const [result = { rows: [], cacheSummary: [], dailyTrend: [], requestAggregates: [] }] =
+        await getCollection(name).aggregate(buildUsagePipeline(dateRange, filters)).toArray();
+      return { feature, ...result };
+    }),
+  );
+
+  // Correlate Try-On requests with AiLook / AiSuggestion metadata (read-only, zero extra call counting)
+  const allJobIds = collections.flatMap((c) => c.requestAggregates.map((r) => r.jobId)).filter(Boolean);
+  const { byJobId } = await correlateTryonJobs(allJobIds);
+
+  // Build request-level records across all collections
+  let requestRecords = collections.flatMap((col) => col.requestAggregates.map((req) => {
+    const corr = req.jobId ? byJobId.get(req.jobId) : null;
+    const subFeature = corr?.subFeature || (col.feature === 'cloth' ? 'cloth' : col.feature === 'jewellery' ? 'jewellery' : 'tryon');
+    const resolvedUserId = req.ownerId || corr?.userId || null;
+    const resolvedUserName = corr?.userName || null;
+    const resolvedStatus = corr?.status || (req.failedOpenAiCalls > 0 ? 'failed' : (req.statuses[0] || (req.generatedImages > 0 || req.cacheHits > 0 ? 'success' : 'unknown')));
+    const fallbacks = Math.max(req.explicitFallbacks || 0, Math.max(0, (req.singlePassCalls || 0) - (req.singlePassAvoided || 0)));
+    const credits = req.generatedImages > 0 ? req.generatedCredits : req.fluxCallCredits;
+    return {
+      requestId: req._id,
+      jobId: req.jobId || null,
+      feature: col.feature,
+      subFeature,
+      userId: resolvedUserId,
+      userName: resolvedUserName,
+      createdAt: req.createdAt,
+      status: resolvedStatus,
+      models: req.models || [],
+      stages: req.stages || [],
+      cacheSources: req.cacheSources || [],
+      openAiCalls: req.openAiCalls || 0,
+      failedOpenAiCalls: req.failedOpenAiCalls || 0,
+      isZeroOpenAiCall: (req.openAiCalls || 0) === 0 && ((req.cacheHits || 0) > 0 || (req.generatedImages || 0) > 0),
+      inputTokens: req.openAiCalls > 0 ? req.inputTokens : 0,
+      outputTokens: req.openAiCalls > 0 ? req.outputTokens : 0,
+      cachedInputTokens: req.openAiCalls > 0 ? req.cachedInputTokens : 0,
+      imageTokens: req.openAiCalls > 0 ? req.imageTokens : 0,
+      openAiCostUsd: req.openAiCostRecords > 0 ? req.openAiCostUsd : (req.openAiCalls === 0 ? 0 : null),
+      costSource: req.openAiCalls === 0 ? 'zero_call_cached' : req.openAiCostRecords > 0 ? 'recorded' : 'unavailable',
+      cacheHits: req.cacheHits || 0,
+      cacheMisses: req.cacheMisses || 0,
+      singlePassAvoided: req.singlePassAvoided || 0,
+      avoidedCalls: req.avoidedCalls || 0,
+      estimatedSavedUsd: req.estimatedSavedUsd || 0,
+      singlePassAttempts: req.singlePassCalls || 0,
+      singlePassSuccesses: req.singlePassAvoided || 0,
+      fallbacks,
+      usedSavedPose: corr?.usedSavedPose || false,
+      generatedImages: req.generatedImages || 0,
+      fluxCredits: credits || 0,
+      processingTimeMs: corr?.durationMs ?? (req.latencyTotalMs > 0 ? Math.round(req.latencyTotalMs) : null),
+      generatedPrompt: req.generatedPrompt || null,
+    };
+  }));
+
+  // Apply post-correlation filters cleanly (user, subFeature, provider, status, cacheSource, requestId, jobId, model)
+  if (featureFilter !== 'all') {
+    requestRecords = requestRecords.filter((r) => {
+      if (featureFilter === 'wardrobe') return r.feature === 'cloth';
+      if (featureFilter === 'ai_stylist' || featureFilter === 'ai_suggestion') return r.subFeature === featureFilter;
+      return r.feature === featureFilter;
+    });
+  }
+  if (user) {
+    const q = user.toLowerCase();
+    requestRecords = requestRecords.filter((r) => `${r.userId || ''} ${r.userName || ''}`.toLowerCase().includes(q));
+  }
+  if (status) {
+    const s = status.toLowerCase();
+    requestRecords = requestRecords.filter((r) => String(r.status || '').toLowerCase() === s);
+  }
+  if (cacheSource) {
+    const cs = cacheSource.toLowerCase();
+    requestRecords = requestRecords.filter((r) => (r.cacheSources || []).some((x) => String(x).toLowerCase() === cs));
+  }
+  if (providerFilter === 'openai') {
+    requestRecords = requestRecords.filter((r) => r.openAiCalls > 0);
+  } else if (providerFilter === 'flux1') {
+    requestRecords = requestRecords.filter((r) => r.generatedImages > 0 || r.fluxCredits > 0);
+  }
+
+  // Filter rows matching feature/provider if narrowed
+  const activeColSet = collections.filter((col) => {
+    if (featureFilter === 'all') return true;
+    if (featureFilter === 'wardrobe') return col.feature === 'cloth';
+    if (featureFilter === 'ai_stylist' || featureFilter === 'ai_suggestion') return col.feature === 'tryon';
+    return col.feature === featureFilter;
+  });
+
+  const rows = [];
+  for (const col of activeColSet) {
+    for (const group of col.rows) {
       const { explicitCost, estimatedCostUsd } = estimateGroupCost(group._id.model, group);
-      return {
-        feature,
+      rows.push({
+        feature: col.feature,
         stage: group._id.stage,
         model: group._id.model,
         calls: group.calls,
+        failedCalls: group.failedCalls || 0,
         inputTokens: group.inputTokenRecords ? group.inputTokens : null,
         outputTokens: group.outputTokenRecords ? group.outputTokens : null,
+        cachedInputTokens: group.cachedInputTokens || 0,
+        imageTokens: group.imageTokenRecords ? group.imageTokens : null,
         estimatedCostUsd,
         costSource: explicitCost ? 'recorded' : estimatedCostUsd === null ? 'unavailable' : 'estimated',
         avgLatencyMs: group.latencyRecords ? group.latencyTotalMs / group.latencyRecords : null,
         latencySamples: group.latencyRecords,
-        cacheHits: group.cacheRecords ? group.cacheHits : null,
-        cacheMisses: group.cacheRecords ? group.cacheMisses : null,
-        cacheHitRate: group.cacheRecords ? group.cacheHits / group.cacheRecords : null,
-      };
-    });
-    const dailyTrend = result.dailyTrend.map((group) => ({
-      date: group._id.date,
-      calls: group.calls,
-      estimatedCostUsd: estimateGroupCost(group._id.model, group).estimatedCostUsd,
-    }));
-    return { rows, dailyTrend };
-  }));
-
-  const rows = collections.flatMap((collection) => collection.rows);
-  const dailyGroups = new Map();
-  for (const item of collections.flatMap((collection) => collection.dailyTrend)) {
-    const current = dailyGroups.get(item.date) || { date: item.date, calls: 0, estimatedCostUsd: 0, costSamples: 0 };
-    current.calls += item.calls;
-    if (item.estimatedCostUsd !== null) {
-      current.estimatedCostUsd += item.estimatedCostUsd;
-      current.costSamples += 1;
+        cacheHits: group.legacyCacheHits > 0 ? group.legacyCacheHits : null,
+        cacheMisses: group.cacheMisses > 0 ? group.cacheMisses : null,
+        cacheHitRate: null,
+      });
     }
-    dailyGroups.set(item.date, current);
+  }
+
+  // Aggregate logical cache & single-pass metrics across active collections without double counting
+  const cacheBySource = {};
+  const reuseByAsset = { avatar: 0, garment: 0, jewellery: 0, pose: 0, other: 0 };
+  let rawCacheDocs = 0;
+  let rawCacheHitDocs = 0;
+  let rawSinglePassDocs = 0;
+  let cacheHits = 0;
+  let singlePassAvoidedCalls = 0;
+  let estimatedSavedUsd = 0;
+  let cacheSavedUsd = 0;
+  let singlePassSavedUsd = 0;
+
+  for (const col of activeColSet) {
+    for (const c of col.cacheSummary) {
+      const src = c._id.source || 'unknown';
+      const stg = String(c._id.stage || '').toLowerCase();
+      rawCacheDocs += c.rawDocs;
+      if (src === 'single_pass_validation') {
+        rawSinglePassDocs += c.rawDocs;
+        singlePassAvoidedCalls += c.singlePassAvoided;
+        singlePassSavedUsd += c.estimatedSavedUsd;
+      } else {
+        rawCacheHitDocs += c.rawDocs;
+        cacheHits += c.cacheHits;
+        cacheSavedUsd += c.estimatedSavedUsd;
+        if (stg.includes('avatar')) reuseByAsset.avatar += c.cacheHits;
+        else if (stg.includes('garment')) reuseByAsset.garment += c.cacheHits;
+        else if (stg.includes('accessory') || stg.includes('jewel')) reuseByAsset.jewellery += c.cacheHits;
+        else if (stg.includes('pose')) reuseByAsset.pose += c.cacheHits;
+        else reuseByAsset.other += c.cacheHits;
+      }
+      cacheBySource[src] = (cacheBySource[src] || 0) + c.avoidedCalls;
+      estimatedSavedUsd += c.estimatedSavedUsd;
+    }
+  }
+
+  // Add legacy cache hits if any older non-kind:"cache" records had cache_hit: true
+  const legacyHits = rows.reduce((sum, r) => sum + (r.cacheHits || 0), 0);
+  const totalCacheHits = cacheHits + legacyHits;
+  const totalCacheMisses = activeColSet.reduce(
+    (sum, col) => sum + col.rows.reduce((s, g) => s + (g.cacheMisses || 0), 0),
+    0,
+  );
+  const totalAvoidedCalls = totalCacheHits + singlePassAvoidedCalls;
+
+  // Trend series grouped by UTC day + requested granularity (daily / weekly / monthly)
+  const dailyGroups = new Map();
+  for (const col of activeColSet) {
+    for (const g of col.dailyTrend) {
+      const cur = dailyGroups.get(g._id.date) || {
+        date: g._id.date, calls: 0, avoidedCalls: 0, estimatedCostUsd: 0, estimatedSavedUsd: 0, costSamples: 0,
+      };
+      cur.calls += g.calls;
+      cur.avoidedCalls += g.avoidedCalls;
+      cur.estimatedSavedUsd += g.estimatedSavedUsd;
+      if (g._id.model !== '__cache__') {
+        const est = estimateGroupCost(g._id.model, g).estimatedCostUsd;
+        if (est !== null) {
+          cur.estimatedCostUsd += est;
+          cur.costSamples += 1;
+        }
+      }
+      dailyGroups.set(g._id.date, cur);
+    }
   }
   const dailyTrend = [...dailyGroups.values()]
-    .map(({ date, calls, estimatedCostUsd, costSamples }) => ({ date, calls, estimatedCostUsd: costSamples ? estimatedCostUsd : null }))
+    .map(({ date, calls, avoidedCalls, estimatedCostUsd, estimatedSavedUsd: saved, costSamples }) => ({
+      date,
+      calls,
+      avoidedCalls,
+      estimatedCostUsd: costSamples ? Number(estimatedCostUsd.toFixed(8)) : null,
+      estimatedSavedUsd: Number(saved.toFixed(8)),
+    }))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const total = (field) => rows.reduce((sum, row) => sum + (typeof row[field] === 'number' ? row[field] : 0), 0);
-  const measurableCache = rows.filter((row) => row.cacheHits !== null);
-  const cacheHits = measurableCache.reduce((sum, row) => sum + row.cacheHits, 0);
-  const cacheMisses = measurableCache.reduce((sum, row) => sum + row.cacheMisses, 0);
-  const latencySamples = total('latencySamples');
+
+  const periodGroups = new Map();
+  for (const item of dailyTrend) {
+    const key = toPeriodKey(item.date, granularity);
+    const cur = periodGroups.get(key) || { period: key, calls: 0, avoidedCalls: 0, estimatedCostUsd: 0, estimatedSavedUsd: 0, costKnown: false };
+    cur.calls += item.calls;
+    cur.avoidedCalls += item.avoidedCalls;
+    cur.estimatedSavedUsd += item.estimatedSavedUsd || 0;
+    if (item.estimatedCostUsd !== null) {
+      cur.estimatedCostUsd += item.estimatedCostUsd;
+      cur.costKnown = true;
+    }
+    periodGroups.set(key, cur);
+  }
+  const trendByGranularity = [...periodGroups.values()].map((p) => ({
+    period: p.period,
+    calls: p.calls,
+    avoidedCalls: p.avoidedCalls,
+    estimatedCostUsd: p.costKnown ? Number(p.estimatedCostUsd.toFixed(8)) : null,
+    estimatedSavedUsd: Number(p.estimatedSavedUsd.toFixed(8)),
+  }));
+
+  const isSubFiltered = Boolean(
+    user || status || cacheSource || providerFilter !== 'all'
+    || featureFilter === 'ai_stylist' || featureFilter === 'ai_suggestion',
+  );
+  const sumField = (field) => rows.reduce((sum, r) => sum + (typeof r[field] === 'number' ? r[field] : 0), 0);
+  const totalCalls = isSubFiltered
+    ? requestRecords.reduce((s, r) => s + r.openAiCalls, 0)
+    : sumField('calls');
+  const failedCalls = isSubFiltered
+    ? requestRecords.reduce((s, r) => s + r.failedOpenAiCalls, 0)
+    : sumField('failedCalls');
+  const inputTokens = isSubFiltered
+    ? (requestRecords.some((r) => r.openAiCalls > 0) ? requestRecords.reduce((s, r) => s + r.inputTokens, 0) : null)
+    : (rows.some((r) => r.inputTokens !== null) ? sumField('inputTokens') : null);
+  const outputTokens = isSubFiltered
+    ? (requestRecords.some((r) => r.openAiCalls > 0) ? requestRecords.reduce((s, r) => s + r.outputTokens, 0) : null)
+    : (rows.some((r) => r.outputTokens !== null) ? sumField('outputTokens') : null);
+  const cachedInputTokens = isSubFiltered
+    ? requestRecords.reduce((s, r) => s + r.cachedInputTokens, 0)
+    : sumField('cachedInputTokens');
+  const imageTokens = isSubFiltered
+    ? (requestRecords.some((r) => r.imageTokens > 0) ? requestRecords.reduce((s, r) => s + r.imageTokens, 0) : null)
+    : (rows.some((r) => r.imageTokens !== null) ? sumField('imageTokens') : null);
+  const actualCostUsd = isSubFiltered
+    ? (requestRecords.some((r) => r.openAiCostUsd !== null) ? requestRecords.reduce((s, r) => s + (r.openAiCostUsd || 0), 0) : null)
+    : (rows.some((r) => r.estimatedCostUsd !== null)
+      ? rows.reduce((sum, r) => sum + (r.estimatedCostUsd || 0), 0)
+      : null);
+  const latencySamples = sumField('latencySamples');
+  const effCacheHits = isSubFiltered ? requestRecords.reduce((s, r) => s + r.cacheHits, 0) : totalCacheHits;
+  const effCacheMisses = isSubFiltered ? requestRecords.reduce((s, r) => s + r.cacheMisses, 0) : totalCacheMisses;
+  const effSinglePassAvoided = isSubFiltered ? requestRecords.reduce((s, r) => s + r.singlePassAvoided, 0) : singlePassAvoidedCalls;
+  const effTotalAvoided = effCacheHits + effSinglePassAvoided;
+  const effEstimatedSavedUsd = isSubFiltered
+    ? requestRecords.reduce((s, r) => s + r.estimatedSavedUsd, 0)
+    : estimatedSavedUsd;
+  const cacheEvents = effCacheHits + effCacheMisses;
+
+  const singlePassAttempts = requestRecords.reduce((s, r) => s + r.singlePassAttempts, 0);
+  const singlePassSuccesses = requestRecords.reduce((s, r) => s + r.singlePassSuccesses, 0);
+  const singlePassFallbacks = requestRecords.reduce((s, r) => s + r.fallbacks, 0);
+  const zeroOpenAiCallRequests = requestRecords.filter((r) => r.isZeroOpenAiCall).length;
+  const savedPoseReuseRequests = requestRecords.filter((r) => r.usedSavedPose).length;
+  const totalRequests = requestRecords.length;
+  const totalGeneratedImages = requestRecords.reduce((s, r) => s + r.generatedImages, 0);
+  const totalFluxCredits = requestRecords.reduce((s, r) => s + r.fluxCredits, 0);
+  const processingSamples = requestRecords.filter((r) => r.processingTimeMs !== null);
+  const avgProcessingTimeMs = processingSamples.length
+    ? processingSamples.reduce((s, r) => s + r.processingTimeMs, 0) / processingSamples.length
+    : null;
+
+  const promptSimilarity = computePromptSimilarityStats(requestRecords.map((r) => r.generatedPrompt).filter(Boolean));
+
+  // Build non-double-counted feature breakdown across all known AI modules
+  const subFeatureMap = new Map();
+  for (const r of requestRecords) {
+    const k = r.subFeature;
+    const cur = subFeatureMap.get(k) || {
+      feature: k,
+      requests: 0,
+      zeroCallRequests: 0,
+      openAiCalls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      actualOpenAiUsd: 0,
+      cacheHits: 0,
+      avoidedCalls: 0,
+      estimatedSavedUsd: 0,
+      generatedImages: 0,
+      fluxCredits: 0,
+    };
+    cur.requests += 1;
+    cur.zeroCallRequests += r.isZeroOpenAiCall ? 1 : 0;
+    cur.openAiCalls += r.openAiCalls;
+    cur.inputTokens += r.inputTokens;
+    cur.outputTokens += r.outputTokens;
+    cur.actualOpenAiUsd += r.openAiCostUsd || 0;
+    cur.cacheHits += r.cacheHits;
+    cur.avoidedCalls += r.avoidedCalls;
+    cur.estimatedSavedUsd += r.estimatedSavedUsd;
+    cur.generatedImages += r.generatedImages;
+    cur.fluxCredits += r.fluxCredits;
+    subFeatureMap.set(k, cur);
+  }
+
+  const telemetryCoverage = [
+    { feature: 'cloth', label: 'Cloth Extraction', status: 'instrumented', collection: 'cloth_prompts', note: 'Python Studio garment extraction OpenAI + Flux1 calls' },
+    { feature: 'jewellery', label: 'Jewellery Extraction', status: 'instrumented', collection: 'jewellery_prompts', note: 'Python Studio jewellery OpenAI + Flux1 calls' },
+    { feature: 'tryon', label: 'Virtual Try-On', status: 'instrumented', collection: 'tryon_prompts', note: 'Python Virtual Try-On OpenAI + cache + Flux1 calls' },
+    { feature: 'ai_stylist', label: 'AI Stylist', status: 'correlated_via_tryon', collection: 'ailooks -> tryon_prompts', note: 'Correlated to tryon_prompts via pythonJobId (not double-counted)' },
+    { feature: 'ai_suggestion', label: 'AI Suggestion', status: 'correlated_via_tryon', collection: 'aisuggestions -> tryon_prompts', note: 'Try-On execution correlated via pythonJobId; Gemini text curation telemetry unavailable' },
+    { feature: 'wardrobe', label: 'Wardrobe', status: 'mapped_via_cloth', collection: 'cloth_prompts', note: 'Wardrobe additions route through Cloth Extraction' },
+    { feature: 'pantry', label: 'Pantry / Kitchen Box', status: 'not_instrumented', collection: null, note: 'No AI provider telemetry logged; not counted as zero expenditure' },
+  ];
+
+  // Attach request-level preview list (top 20 most recent) + full summaries without inflating /usage payload
+  const sortedRequests = [...requestRecords].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
   return {
     days,
-    totalCalls: total('calls'),
-    inputTokens: rows.some((row) => row.inputTokens !== null) ? total('inputTokens') : null,
-    outputTokens: rows.some((row) => row.outputTokens !== null) ? total('outputTokens') : null,
-    estimatedCostUsd: rows.some((row) => row.estimatedCostUsd !== null)
-      ? rows.reduce((sum, row) => sum + (row.estimatedCostUsd || 0), 0)
-      : null,
-    cacheHits: measurableCache.length ? cacheHits : null,
-    cacheMisses: measurableCache.length ? cacheMisses : null,
-    cacheHitRate: measurableCache.length && cacheHits + cacheMisses > 0
-      ? cacheHits / (cacheHits + cacheMisses)
-      : null,
+    startDate: startDate || null,
+    endDate: endDate || null,
+    granularity,
+    totalCalls,
+    failedCalls,
+    totalRequests,
+    zeroOpenAiCallRequests,
+    inputTokens,
+    outputTokens,
+    cachedInputTokens,
+    imageTokens,
+    textInputTokens: inputTokens !== null && imageTokens !== null ? Math.max(0, inputTokens - imageTokens) : null,
+    // Keep estimatedCostUsd key for existing consumers; value reflects actual/recorded or fallback-estimated OpenAI spend ONLY (never savings)
+    estimatedCostUsd: actualCostUsd !== null ? Number(actualCostUsd.toFixed(8)) : null,
+    actualOpenAiCostUsd: actualCostUsd !== null ? Number(actualCostUsd.toFixed(8)) : null,
+    estimatedSavedUsd: Number(effEstimatedSavedUsd.toFixed(8)),
+    cacheSavedUsd: Number(cacheSavedUsd.toFixed(8)),
+    singlePassSavedUsd: Number(singlePassSavedUsd.toFixed(8)),
+    avgCostPerCallUsd: totalCalls > 0 && actualCostUsd !== null ? Number((actualCostUsd / totalCalls).toFixed(8)) : null,
+    avgCostPerRequestUsd: totalRequests > 0 && actualCostUsd !== null ? Number((actualCostUsd / totalRequests).toFixed(8)) : null,
+    cacheHits: cacheEvents > 0 || rawCacheDocs > 0 ? effCacheHits : null,
+    cacheMisses: cacheEvents > 0 ? effCacheMisses : null,
+    cacheHitRate: cacheEvents > 0 ? effCacheHits / cacheEvents : null,
+    singlePassAvoidedCalls: effSinglePassAvoided,
+    totalAvoidedCalls: effTotalAvoided,
+    cacheReconciliation: {
+      rawCacheDocuments: rawCacheDocs,
+      rawCacheHitDocuments: rawCacheHitDocs,
+      rawSinglePassDocuments: rawSinglePassDocs,
+      logicalCacheHits: totalCacheHits,
+      logicalCacheMisses: totalCacheMisses,
+      logicalSinglePassAvoided: singlePassAvoidedCalls,
+      logicalTotalAvoided: totalAvoidedCalls,
+      bySource: cacheBySource,
+      byAsset: {
+        avatarAnalysisReuse: reuseByAsset.avatar,
+        garmentAnalysisReuse: reuseByAsset.garment,
+        jewelleryAnalysisReuse: reuseByAsset.jewellery,
+        poseCacheReuse: reuseByAsset.pose,
+        savedPoseCatalogReuseRequests: savedPoseReuseRequests,
+      },
+    },
+    singlePass: {
+      attempts: singlePassAttempts,
+      successes: singlePassSuccesses,
+      fallbacks: singlePassFallbacks,
+      successRate: singlePassAttempts > 0 ? singlePassSuccesses / singlePassAttempts : null,
+      fallbackRate: singlePassAttempts > 0 ? singlePassFallbacks / singlePassAttempts : null,
+    },
+    generatedImages: totalGeneratedImages,
+    fluxCredits: totalFluxCredits,
     avgLatencyMs: latencySamples
-      ? rows.reduce((sum, row) => sum + ((row.avgLatencyMs || 0) * row.latencySamples), 0) / latencySamples
+      ? rows.reduce((sum, r) => sum + ((r.avgLatencyMs || 0) * r.latencySamples), 0) / latencySamples
       : null,
     latencySamples,
-    costUnavailableCalls: rows.filter((row) => row.costSource === 'unavailable').reduce((sum, row) => sum + row.calls, 0),
+    avgProcessingTimeMs,
+    promptSimilarity,
+    costUnavailableCalls: rows.filter((r) => r.costSource === 'unavailable').reduce((sum, r) => sum + r.calls, 0),
+    featureBreakdown: [...subFeatureMap.values()],
+    telemetryCoverage,
     rows: rows.sort((a, b) => (b.estimatedCostUsd || 0) - (a.estimatedCostUsd || 0)),
     dailyTrend,
+    trendByGranularity,
+    recentRequests: sortedRequests.slice(0, 20).map(({ generatedPrompt, ...rest }) => rest),
   };
 };
 
-const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 10, includeRecords = true } = {}) => {
-  const now = new Date();
-  const dateFilter = days === 'all' ? {} : {
-    __imageDate: {
-      $gte: days === '1'
-        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-        : new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000),
-    },
+const getUsageRequests = async (query = {}) => {
+  const {
+    page = 1,
+    limit = 20,
+    sortBy = 'createdAt',
+    sortOrder = 'desc',
+    search = '',
+    provider = 'all',
+    model = '',
+    status = '',
+    cacheSource = '',
+    requestId = '',
+    jobId = '',
+    user = '',
+    feature = 'all',
+    days = '30',
+    startDate = '',
+    endDate = '',
+  } = query;
+
+  const dateRange = resolveDateRange({ days, startDate, endDate });
+  const collections = await Promise.all(
+    Object.entries(PROMPT_COLLECTIONS).map(async ([colFeature, name]) => {
+      const [result = { requestAggregates: [] }] = await getCollection(name)
+        .aggregate(buildUsagePipeline(dateRange, { requestId, jobId }))
+        .toArray();
+      return { feature: colFeature, requestAggregates: result.requestAggregates || [] };
+    }),
+  );
+  const allJobIds = collections.flatMap((c) => c.requestAggregates.map((r) => r.jobId)).filter(Boolean);
+  const { byJobId } = await correlateTryonJobs(allJobIds);
+
+  let records = collections.flatMap((col) => col.requestAggregates.map((req) => {
+    const corr = req.jobId ? byJobId.get(req.jobId) : null;
+    const subFeature = corr?.subFeature || col.feature;
+    const fallbacks = Math.max(req.explicitFallbacks || 0, Math.max(0, (req.singlePassCalls || 0) - (req.singlePassAvoided || 0)));
+    const credits = req.generatedImages > 0 ? req.generatedCredits : req.fluxCallCredits;
+    return {
+      requestId: req._id,
+      jobId: req.jobId || null,
+      feature: col.feature,
+      subFeature,
+      userId: req.ownerId || corr?.userId || null,
+      userName: corr?.userName || null,
+      createdAt: req.createdAt,
+      status: corr?.status || (req.failedOpenAiCalls > 0 ? 'failed' : (req.statuses[0] || (req.generatedImages > 0 || req.cacheHits > 0 ? 'success' : 'unknown'))),
+      models: req.models || [],
+      providers: [
+        ...(req.openAiCalls > 0 ? ['openai'] : []),
+        ...(req.generatedImages > 0 || credits > 0 ? ['flux1'] : []),
+        ...(req.cacheHits > 0 ? ['cache'] : []),
+      ],
+      stages: req.stages || [],
+      cacheSources: req.cacheSources || [],
+      openAiCalls: req.openAiCalls || 0,
+      isZeroOpenAiCall: (req.openAiCalls || 0) === 0 && ((req.cacheHits || 0) > 0 || (req.generatedImages || 0) > 0),
+      inputTokens: req.inputTokens || 0,
+      outputTokens: req.outputTokens || 0,
+      imageTokens: req.imageTokens || 0,
+      cachedInputTokens: req.cachedInputTokens || 0,
+      actualOpenAiCostUsd: req.openAiCostRecords > 0 ? Number(req.openAiCostUsd.toFixed(8)) : (req.openAiCalls === 0 ? 0 : null),
+      cacheHits: req.cacheHits || 0,
+      cacheMisses: req.cacheMisses || 0,
+      singlePassAvoided: req.singlePassAvoided || 0,
+      avoidedCalls: req.avoidedCalls || 0,
+      estimatedSavedUsd: Number((req.estimatedSavedUsd || 0).toFixed(8)),
+      singlePassAttempts: req.singlePassCalls || 0,
+      singlePassSuccesses: req.singlePassAvoided || 0,
+      fallbacks,
+      generatedImages: req.generatedImages || 0,
+      fluxCredits: credits || 0,
+      processingTimeMs: corr?.durationMs ?? (req.latencyTotalMs > 0 ? Math.round(req.latencyTotalMs) : null),
+    };
+  }));
+
+  if (feature !== 'all') {
+    records = records.filter((r) => (
+      feature === 'wardrobe' ? r.feature === 'cloth'
+        : (feature === 'ai_stylist' || feature === 'ai_suggestion') ? r.subFeature === feature
+          : r.feature === feature
+    ));
+  }
+  if (provider !== 'all') {
+    records = records.filter((r) => r.providers.includes(provider));
+  }
+  if (model) {
+    const m = model.toLowerCase();
+    records = records.filter((r) => r.models.some((x) => String(x).toLowerCase().includes(m)));
+  }
+  if (status) {
+    const s = status.toLowerCase();
+    records = records.filter((r) => String(r.status || '').toLowerCase() === s);
+  }
+  if (cacheSource) {
+    const cs = cacheSource.toLowerCase();
+    records = records.filter((r) => r.cacheSources.some((x) => String(x).toLowerCase() === cs));
+  }
+  if (user) {
+    const u = user.toLowerCase();
+    records = records.filter((r) => `${r.userId || ''} ${r.userName || ''}`.toLowerCase().includes(u));
+  }
+  if (search) {
+    const q = search.toLowerCase();
+    records = records.filter((r) => [
+      r.requestId, r.jobId, r.userId, r.userName, r.feature, r.subFeature, r.status,
+      ...(r.models || []), ...(r.cacheSources || []), ...(r.stages || []),
+    ].some((v) => String(v || '').toLowerCase().includes(q)));
+  }
+
+  const direction = sortOrder === 'asc' ? 1 : -1;
+  records.sort((a, b) => {
+    const av = sortBy === 'createdAt' ? new Date(a.createdAt || 0).getTime() : (a[sortBy] ?? 0);
+    const bv = sortBy === 'createdAt' ? new Date(b.createdAt || 0).getTime() : (b[sortBy] ?? 0);
+    if (av === bv) return String(b.requestId).localeCompare(String(a.requestId));
+    return av > bv ? direction : -direction;
+  });
+
+  const total = records.length;
+  const skip = (page - 1) * limit;
+  return {
+    records: records.slice(skip, skip + limit),
+    pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
   };
+};
+
+const getImageUsage = async ({ days = '30', startDate = '', endDate = '', feature = 'all', page = 1, limit = 10, includeRecords = true } = {}) => {
+  const dateRange = resolveDateRange({ days, startDate, endDate });
   const selectedCollections = Object.entries(PROMPT_COLLECTIONS)
     .filter(([key]) => key === 'cloth' || key === 'jewellery' || key === 'tryon')
     .filter(([key]) => feature === 'all' || key === feature);
@@ -231,15 +825,10 @@ const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 1
     const pipeline = [
       {
         $addFields: {
-          __imageDate: {
-            $convert: {
-              input: firstValue('$created_at', '$createdAt', '$timestamp', '$date'),
-              to: 'date', onError: null, onNull: null,
-            },
-          },
+          __imageDate: dateValue(firstValue('$created_at', '$createdAt', '$timestamp', '$date')),
           __images: numericValue('$output_image_count', '$image_count'),
           __estimatedCredits: numericValue('$estimated_credits'),
-          __chargedCredits: numericValue('$charged_credits'),
+          __chargedCredits: numericValue('$charged_credits', '$credits'),
           __costUsd: numericValue('$estimated_cost_usd'),
           __promptCharacters: numericValue('$prompt_characters'),
         },
@@ -247,7 +836,7 @@ const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 1
       {
         $match: {
           kind: 'generated',
-          ...(Object.keys(dateFilter).length ? { __imageDate: dateFilter.__imageDate } : {}),
+          ...(dateRange ? { __imageDate: dateRange } : {}),
         },
       },
       {
@@ -359,112 +948,98 @@ const getImageUsage = async ({ days = '30', feature = 'all', page = 1, limit = 1
   };
 };
 
-const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
-  const now = new Date();
-  const dateFilter = days === 'all' ? {} : {
-    __usageDate: {
-      $gte: days === '1'
-        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-        : new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000),
-    },
-  };
+const getOpenAiPerImageUsage = async ({ days = '30', startDate = '', endDate = '' } = {}) => {
+  const dateRange = resolveDateRange({ days, startDate, endDate });
 
   const features = await Promise.all(Object.entries(PROMPT_COLLECTIONS).map(async ([feature, name]) => {
     const collection = getCollection(name);
     const [result = {}] = await collection.aggregate([
+      ...normalizeTelemetryStages(dateRange),
       {
         $addFields: {
-          __usageDate: {
-            $convert: {
-              input: firstValue('$created_at', '$createdAt', '$timestamp', '$date'),
-              to: 'date', onError: null, onNull: null,
-            },
-          },
           __sourceImages: numericValue('$source_image_count'),
           __imageInputCount: numericValue('$image_input_count'),
-          __sourceImagesKnown: { $cond: [
-            { $or: [
-              { $ne: [numericValue('$source_image_count'), null] },
-              { $gt: [{ $ifNull: [numericValue('$image_input_count'), 0] }, 0] },
-            ] }, 1, 0,
-          ] },
-          __inputTokens: numericValue('$input_tokens'),
-          __outputTokens: numericValue('$output_tokens'),
-          __totalTokens: numericValue('$total_tokens'),
-          __cost: numericValue('$estimated_cost_usd'),
-          __promptCharacters: numericValue('$prompt_characters'),
-          __systemPromptCharacters: numericValue('$system_prompt_characters'),
-          __userPromptCharacters: numericValue('$user_prompt_characters'),
+          __sourceImagesKnown: {
+            $cond: [{
+              $or: [
+                { $ne: [numericValue('$source_image_count'), null] },
+                { $gt: [{ $ifNull: [numericValue('$image_input_count'), 0] }, 0] },
+              ],
+            }, 1, 0],
+          },
           __model: firstValue('$response_model', '$model', 'unknown'),
-          __stage: firstValue('$stage', 'unknown'),
           __sourceImageKey: firstValue('$source_image_key', null),
         },
       },
       {
         $addFields: {
-          __sourceImages: { $ifNull: [
-            '$__sourceImages',
-            { $cond: [{ $gt: [{ $ifNull: ['$__imageInputCount', 0] }, 0] }, '$__imageInputCount', 1] },
-          ] },
-          __systemPromptCharacters: { $ifNull: ['$__systemPromptCharacters', { $strLenCP: { $ifNull: ['$prompt', ''] } }] },
-          __userPromptCharacters: { $ifNull: ['$__userPromptCharacters', {
-            $reduce: {
-              input: { $cond: [{ $isArray: '$user_content' }, '$user_content', []] },
-              initialValue: 0,
-              in: { $add: ['$$value', { $cond: [
-                { $eq: ['$$this.type', 'text'] },
-                { $strLenCP: { $ifNull: ['$$this.text', ''] } },
-                0,
-              ] }] },
-            },
-          }] },
+          __sourceImages: {
+            $ifNull: [
+              '$__sourceImages',
+              { $cond: [{ $gt: [{ $ifNull: ['$__imageInputCount', 0] }, 0] }, '$__imageInputCount', 1] },
+            ],
+          },
+          __systemPromptCharacters: { $ifNull: ['$system_prompt_characters', { $strLenCP: { $ifNull: ['$prompt', ''] } }] },
+          __userPromptCharacters: {
+            $ifNull: ['$user_prompt_characters', {
+              $reduce: {
+                input: { $cond: [{ $isArray: '$user_content' }, '$user_content', []] },
+                initialValue: 0,
+                in: {
+                  $add: ['$$value', {
+                    $cond: [
+                      { $eq: ['$$this.type', 'text'] },
+                      { $strLenCP: { $ifNull: ['$$this.text', ''] } },
+                      0,
+                    ],
+                  }],
+                },
+              },
+            }],
+          },
         },
       },
       {
         $addFields: {
-          __promptCharacters: { $ifNull: [
-            '$__promptCharacters',
-            { $add: ['$__systemPromptCharacters', '$__userPromptCharacters'] },
-          ] },
+          __promptCharacters: { $ifNull: ['$__usagePromptChars', { $add: ['$__systemPromptCharacters', '$__userPromptCharacters'] }] },
         },
       },
-      {
-        $match: {
-          kind: 'call',
-          provider: { $regex: /^openai$/i },
-          ...(Object.keys(dateFilter).length ? { __usageDate: dateFilter.__usageDate } : {}),
-        },
-      },
+      { $match: { $or: [{ __isOpenAiCall: true }, { __isCacheDoc: true }, { __isGeneratedDoc: true }] } },
       {
         $facet: {
           summary: [
             {
               $group: {
                 _id: { $ifNull: ['$request_id', '$_id'] },
-                calls: { $sum: 1 },
+                calls: { $sum: { $cond: ['$__isOpenAiCall', 1, 0] } },
+                cacheAvoidedCalls: { $sum: { $cond: ['$__isCacheDoc', { $ifNull: ['$__usageAvoidedCalls', 1] }, 0] } },
+                estimatedSavedUsd: { $sum: { $cond: ['$__isCacheDoc', { $ifNull: ['$__usageSavedUsd', 0] }, 0] } },
                 sourceImages: { $max: '$__sourceImages' },
                 sourceImageCountRecorded: { $max: '$__sourceImagesKnown' },
-                inputTokens: { $sum: { $ifNull: ['$__inputTokens', 0] } },
-                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__inputTokens', null] }, 1, 0] } },
-                outputTokens: { $sum: { $ifNull: ['$__outputTokens', 0] } },
-                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__outputTokens', null] }, 1, 0] } },
-                totalTokens: { $sum: { $ifNull: ['$__totalTokens', 0] } },
-                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$__totalTokens', null] }, 1, 0] } },
-                costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
-                costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
-                promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
-                systemPromptCharacters: { $sum: { $ifNull: ['$__systemPromptCharacters', 0] } },
-                userPromptCharacters: { $sum: { $ifNull: ['$__userPromptCharacters', 0] } },
+                inputTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageInputTokens', 0] }, 0] } },
+                inputTokenCalls: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $ne: ['$__usageInputTokens', null] }] }, 1, 0] } },
+                outputTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageOutputTokens', 0] }, 0] } },
+                outputTokenCalls: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $ne: ['$__usageOutputTokens', null] }] }, 1, 0] } },
+                totalTokens: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$total_tokens', 0] }, 0] } },
+                totalTokenCalls: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $ne: ['$total_tokens', null] }] }, 1, 0] } },
+                costUsd: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__usageCost', 0] }, 0] } },
+                costCalls: { $sum: { $cond: [{ $and: ['$__isOpenAiCall', { $ne: ['$__usageCost', null] }] }, 1, 0] } },
+                promptCharacters: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__promptCharacters', 0] }, 0] } },
+                systemPromptCharacters: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__systemPromptCharacters', 0] }, 0] } },
+                userPromptCharacters: { $sum: { $cond: ['$__isOpenAiCall', { $ifNull: ['$__userPromptCharacters', 0] }, 0] } },
               },
             },
             {
               $group: {
                 _id: null,
                 requests: { $sum: 1 },
+                zeroCallRequests: { $sum: { $cond: [{ $eq: ['$calls', 0] }, 1, 0] } },
                 sourceImages: { $sum: '$sourceImages' },
                 requestsWithImageCount: { $sum: '$sourceImageCountRecorded' },
                 requestsWithoutImageCount: { $sum: { $subtract: [1, '$sourceImageCountRecorded'] } },
                 calls: { $sum: '$calls' },
+                avoidedCalls: { $sum: '$cacheAvoidedCalls' },
+                estimatedSavedUsd: { $sum: '$estimatedSavedUsd' },
                 inputTokens: { $sum: '$inputTokens' },
                 inputImagesMeasured: { $sum: { $cond: [{ $gt: ['$inputTokenCalls', 0] }, '$sourceImages', 0] } },
                 outputTokens: { $sum: '$outputTokens' },
@@ -481,19 +1056,20 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
             },
           ],
           stages: [
+            { $match: { __isOpenAiCall: true } },
             {
               $group: {
-                _id: { request: { $ifNull: ['$request_id', '$_id'] }, stage: '$__stage' },
+                _id: { request: { $ifNull: ['$request_id', '$_id'] }, stage: '$__usageStage' },
                 calls: { $sum: 1 },
                 sourceImages: { $max: '$__sourceImages' },
-                inputTokens: { $sum: { $ifNull: ['$__inputTokens', 0] } },
-                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__inputTokens', null] }, 1, 0] } },
-                outputTokens: { $sum: { $ifNull: ['$__outputTokens', 0] } },
-                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__outputTokens', null] }, 1, 0] } },
-                totalTokens: { $sum: { $ifNull: ['$__totalTokens', 0] } },
-                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$__totalTokens', null] }, 1, 0] } },
-                costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
-                costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
+                inputTokens: { $sum: { $ifNull: ['$__usageInputTokens', 0] } },
+                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__usageInputTokens', null] }, 1, 0] } },
+                outputTokens: { $sum: { $ifNull: ['$__usageOutputTokens', 0] } },
+                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__usageOutputTokens', null] }, 1, 0] } },
+                totalTokens: { $sum: { $ifNull: ['$total_tokens', 0] } },
+                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$total_tokens', null] }, 1, 0] } },
+                costUsd: { $sum: { $ifNull: ['$__usageCost', 0] } },
+                costCalls: { $sum: { $cond: [{ $ne: ['$__usageCost', null] }, 1, 0] } },
                 promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
               },
             },
@@ -518,7 +1094,7 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
             { $sort: { requests: -1, _id: 1 } },
           ],
           items: [
-            { $match: { __sourceImageKey: { $type: 'string', $ne: '' } } },
+            { $match: { __isOpenAiCall: true, __sourceImageKey: { $type: 'string', $ne: '' } } },
             {
               $group: {
                 _id: { request: { $ifNull: ['$request_id', '$_id'] }, sourceImageKey: '$__sourceImageKey' },
@@ -528,22 +1104,23 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 date: { $max: '$__usageDate' },
                 promptCount: { $sum: 1 },
                 promptCharacters: { $sum: { $ifNull: ['$__promptCharacters', 0] } },
-                inputTokens: { $sum: { $ifNull: ['$__inputTokens', 0] } },
-                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__inputTokens', null] }, 1, 0] } },
-                outputTokens: { $sum: { $ifNull: ['$__outputTokens', 0] } },
-                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__outputTokens', null] }, 1, 0] } },
-                totalTokens: { $sum: { $ifNull: ['$__totalTokens', 0] } },
-                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$__totalTokens', null] }, 1, 0] } },
-                costUsd: { $sum: { $ifNull: ['$__cost', 0] } },
-                costCalls: { $sum: { $cond: [{ $ne: ['$__cost', null] }, 1, 0] } },
-                stages: { $addToSet: '$__stage' },
-                sampleStage: { $first: '$__stage' },
+                inputTokens: { $sum: { $ifNull: ['$__usageInputTokens', 0] } },
+                inputTokenCalls: { $sum: { $cond: [{ $ne: ['$__usageInputTokens', null] }, 1, 0] } },
+                outputTokens: { $sum: { $ifNull: ['$__usageOutputTokens', 0] } },
+                outputTokenCalls: { $sum: { $cond: [{ $ne: ['$__usageOutputTokens', null] }, 1, 0] } },
+                totalTokens: { $sum: { $ifNull: ['$total_tokens', 0] } },
+                totalTokenCalls: { $sum: { $cond: [{ $ne: ['$total_tokens', null] }, 1, 0] } },
+                costUsd: { $sum: { $ifNull: ['$__usageCost', 0] } },
+                costCalls: { $sum: { $cond: [{ $ne: ['$__usageCost', null] }, 1, 0] } },
+                stages: { $addToSet: '$__usageStage' },
+                sampleStage: { $first: '$__usageStage' },
               },
             },
             { $sort: { date: -1, promptCount: -1 } },
             { $limit: 100 },
           ],
           calls: [
+            { $match: { __isOpenAiCall: true } },
             { $sort: { __usageDate: -1, _id: -1 } },
             { $limit: 30 },
             {
@@ -552,16 +1129,16 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
                 requestId: { $convert: { input: '$request_id', to: 'string', onError: null, onNull: null } },
                 feature,
                 date: '$__usageDate',
-                stage: '$__stage',
+                stage: '$__usageStage',
                 model: '$__model',
                 sourceImageCount: '$__sourceImages',
                 systemPromptCharacters: '$__systemPromptCharacters',
                 userPromptCharacters: '$__userPromptCharacters',
                 promptCharacters: '$__promptCharacters',
-                inputTokens: '$__inputTokens',
-                outputTokens: '$__outputTokens',
-                totalTokens: '$__totalTokens',
-                estimatedCostUsd: '$__cost',
+                inputTokens: '$__usageInputTokens',
+                outputTokens: '$__usageOutputTokens',
+                totalTokens: '$total_tokens',
+                estimatedCostUsd: '$__usageCost',
               },
             },
           ],
@@ -573,11 +1150,15 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
     return {
       feature,
       requests: summary.requests || 0,
+      zeroCallRequests: summary.zeroCallRequests || 0,
       requestsWithImageCount: summary.requestsWithImageCount || 0,
       requestsWithoutImageCount: summary.requestsWithoutImageCount || 0,
       sourceImages: images,
       calls: summary.calls || 0,
+      avoidedCalls: summary.avoidedCalls || 0,
+      estimatedSavedUsd: Number((summary.estimatedSavedUsd || 0).toFixed(8)),
       callsPerImage: images ? summary.calls / images : null,
+      callsPerRequest: summary.requests ? summary.calls / summary.requests : null,
       inputTokens: summary.inputImagesMeasured ? summary.inputTokens : null,
       inputTokensPerImage: summary.inputImagesMeasured ? summary.inputTokens / summary.inputImagesMeasured : null,
       outputTokens: summary.outputImagesMeasured ? summary.outputTokens : null,
@@ -593,6 +1174,7 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
       costImagesMeasured: summary.costImagesMeasured || 0,
       costPerImageUsd: summary.costImagesMeasured ? summary.costUsd / summary.costImagesMeasured : null,
       costPerCallUsd: summary.costCalls ? summary.costUsd / summary.costCalls : null,
+      costPerRequestUsd: summary.costCalls && summary.requests ? summary.costUsd / summary.requests : null,
       costUnavailableCalls: Math.max(0, (summary.calls || 0) - (summary.costCalls || 0)),
       items: (result.items || []).map((item) => ({
         requestId: item.requestId,
@@ -623,22 +1205,29 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
         costPerCallUsd: stage.costCalls ? stage.costUsd / stage.costCalls : null,
         costUnavailableCalls: Math.max(0, (stage.calls || 0) - (stage.costCalls || 0)),
       })),
-      recentCalls: (result.calls || []).map(({ prompt, userContent, ...metadata }) => metadata),
+      recentCalls: result.calls || [],
     };
   }));
 
   const totals = features.reduce((sum, item) => ({
     requests: sum.requests + item.requests,
+    zeroCallRequests: sum.zeroCallRequests + item.zeroCallRequests,
     sourceImages: sum.sourceImages + item.sourceImages,
     requestsWithImageCount: sum.requestsWithImageCount + item.requestsWithImageCount,
     requestsWithoutImageCount: sum.requestsWithoutImageCount + item.requestsWithoutImageCount,
     calls: sum.calls + item.calls,
+    avoidedCalls: sum.avoidedCalls + item.avoidedCalls,
+    estimatedSavedUsd: sum.estimatedSavedUsd + item.estimatedSavedUsd,
     totalPromptCharacters: sum.totalPromptCharacters + item.totalPromptCharacters,
     totalCostUsd: sum.totalCostUsd + (item.totalCostUsd || 0),
     costImagesMeasured: sum.costImagesMeasured + item.costImagesMeasured,
     totalTokens: sum.totalTokens + (item.totalTokens || 0),
     tokenImagesMeasured: sum.tokenImagesMeasured + (item.totalTokensPerImage === null ? 0 : item.sourceImages),
-  }), { requests: 0, sourceImages: 0, requestsWithImageCount: 0, requestsWithoutImageCount: 0, calls: 0, totalPromptCharacters: 0, totalCostUsd: 0, costImagesMeasured: 0, totalTokens: 0, tokenImagesMeasured: 0 });
+  }), {
+    requests: 0, zeroCallRequests: 0, sourceImages: 0, requestsWithImageCount: 0, requestsWithoutImageCount: 0,
+    calls: 0, avoidedCalls: 0, estimatedSavedUsd: 0, totalPromptCharacters: 0, totalCostUsd: 0, costImagesMeasured: 0,
+    totalTokens: 0, tokenImagesMeasured: 0,
+  });
   const recentCalls = features.flatMap(({ recentCalls: calls }) => calls)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
     .slice(0, 30);
@@ -647,9 +1236,11 @@ const getOpenAiPerImageUsage = async ({ days = '30' } = {}) => {
     days,
     ...totals,
     callsPerImage: totals.sourceImages ? totals.calls / totals.sourceImages : null,
+    callsPerRequest: totals.requests ? totals.calls / totals.requests : null,
     totalTokensPerImage: totals.tokenImagesMeasured ? totals.totalTokens / totals.tokenImagesMeasured : null,
     promptCharactersPerImage: totals.sourceImages ? totals.totalPromptCharacters / totals.sourceImages : null,
     costPerImageUsd: totals.costImagesMeasured ? totals.totalCostUsd / totals.costImagesMeasured : null,
+    costPerRequestUsd: totals.requests ? totals.totalCostUsd / totals.requests : null,
     features,
     recentCalls,
   };
@@ -682,15 +1273,22 @@ const getOpenAiImageDetails = async ({ feature, requestId, sourceImageKey }) => 
     },
   }).sort({ created_at: 1, _id: 1 }).limit(100).toArray();
   return rows.map((row) => ({
-    _id: String(row._id), requestId: row.request_id || null,
-    date: row.created_at || null, stage: row.stage || 'unknown',
-    model: row.response_model || row.model || 'unknown', provider: row.provider || 'openai',
-    prompt: row.prompt || '', userContent: row.user_content || [],
-    inputTokens: row.input_tokens ?? null, outputTokens: row.output_tokens ?? null,
-    totalTokens: row.total_tokens ?? null, estimatedCostUsd: row.estimated_cost_usd ?? null,
+    _id: String(row._id),
+    requestId: row.request_id || null,
+    date: row.created_at || null,
+    stage: row.stage || 'unknown',
+    model: row.response_model || row.model || 'unknown',
+    provider: row.provider || 'openai',
+    prompt: row.prompt || '',
+    userContent: row.user_content || [],
+    inputTokens: row.input_tokens ?? null,
+    outputTokens: row.output_tokens ?? null,
+    totalTokens: row.total_tokens ?? null,
+    estimatedCostUsd: row.estimated_cost_usd ?? null,
     promptCharacters: row.prompt_characters ?? null,
     systemPromptCharacters: row.system_prompt_characters ?? null,
-    userPromptCharacters: row.user_prompt_characters ?? null, status: row.status || null,
+    userPromptCharacters: row.user_prompt_characters ?? null,
+    status: row.status || null,
   }));
 };
 
@@ -705,8 +1303,6 @@ const parsePagination = ({ page = 1, limit = 20 } = {}) => {
   }
   return { page: parsedPage, limit: parsedLimit, skip: (parsedPage - 1) * parsedLimit };
 };
-
-const getCollection = (name) => mongoose.connection.collection(name);
 
 const countBy = (field) => [
   { $group: { _id: { $ifNull: [`$${field}`, 'unknown'] }, count: { $sum: 1 } } },
@@ -749,7 +1345,7 @@ const getAnalytics = async () => {
         byStage: stats.byStage,
         byProvider: stats.byProvider,
       };
-    })
+    }),
   );
 
   return {
@@ -758,4 +1354,13 @@ const getAnalytics = async () => {
   };
 };
 
-module.exports = { getPromptRecords, getAnalytics, getUsageAnalytics, getImageUsage, getOpenAiPerImageUsage, getOpenAiImageDetails };
+module.exports = {
+  buildUsagePipeline,
+  getPromptRecords,
+  getAnalytics,
+  getUsageAnalytics,
+  getUsageRequests,
+  getImageUsage,
+  getOpenAiPerImageUsage,
+  getOpenAiImageDetails,
+};
