@@ -50,6 +50,7 @@ const processAiStylistJob = async (job) => {
       poseUrl,
       posePrompt,
       idempotencyKey: `ai-stylist-${lookId}`,
+      ownerId: userId ? String(userId) : '',
       seed,
       outputSubDir: 'ai-stylist',
       outputFilenamePrefix: `look_${lookId}`,

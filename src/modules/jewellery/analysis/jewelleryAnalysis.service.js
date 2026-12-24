@@ -10,6 +10,7 @@ const { calculateSourceImageHash } = require('../../clothAnalysis/clothAnalysis.
 const { enqueueJewelleryJob } = require('../../../queues');
 const { isRedisAvailable } = require('../../../config/redis.config');
 const { formatUploadUrl } = require('../../../utils/url.util');
+const { buildPythonInternalHeaders } = require('../../../utils/pythonTryon.helper');
 const ApiError = require('../../../utils/apiError');
 const {
   GEMINI_API_KEY,
@@ -371,10 +372,14 @@ const callPythonJewelryService = async (imagePathOrPaths, options = {}) => {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const headers = buildPythonInternalHeaders(
+      { Accept: 'application/json' },
+      { ownerId: options.ownerId || '' },
+    );
     try {
       response = await fetch(jewelryEndpoint, {
         method: 'POST',
-        headers: { Accept: 'application/json' },
+        headers,
         body: formData,
         signal: controller.signal,
       });
@@ -486,7 +491,10 @@ const runBackgroundJewelleryPipeline = async (itemId, userId, file, options = {}
 
   try {
     // Step 1 — Python Jewelry Studio API (may return 1 or more products per photo)
-    const primaryImage = await callPythonJewelryService(file.path, options);
+    const primaryImage = await callPythonJewelryService(file.path, {
+      ...options,
+      ownerId: userId ? String(userId) : (options.ownerId || ''),
+    });
     const studioOutputs = Array.isArray(primaryImage.items) && primaryImage.items.length > 0
       ? primaryImage.items
       : [primaryImage];

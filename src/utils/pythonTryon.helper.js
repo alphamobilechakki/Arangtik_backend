@@ -6,6 +6,27 @@ const { formatUploadUrl } = require('./url.util');
 const env = require('../config/env.config');
 const { POSE_MANAGEMENT_API_KEY } = env;
 
+/**
+ * Build trusted server-to-server authentication and owner isolation headers for Python AI endpoints.
+ * Reads TRYON_INTERNAL_API_KEY from env/process and never trusts unverified client owner headers.
+ */
+const buildPythonInternalHeaders = (extraHeaders = {}, { ownerId = '' } = {}) => {
+  const headers = { ...(extraHeaders || {}) };
+  const internalKey = (
+    process.env.TRYON_INTERNAL_API_KEY !== undefined
+      ? process.env.TRYON_INTERNAL_API_KEY
+      : (env.TRYON_INTERNAL_API_KEY || '')
+  ).trim();
+  if (internalKey) {
+    headers['X-Internal-Api-Key'] = internalKey;
+  }
+  const cleanOwner = String(ownerId || '').trim();
+  if (cleanOwner && cleanOwner.toLowerCase() !== 'public') {
+    headers['X-Owner-Id'] = cleanOwner.slice(0, 128);
+  }
+  return headers;
+};
+
 const PYTHON_TRYON_TIMEOUT_MS = parseInt(process.env.PYTHON_TRYON_TIMEOUT_MS, 10) || 300_000;
 
 const getPythonTryonUrl = () => {
@@ -65,6 +86,7 @@ const runPythonVirtualTryon = async ({
   poseUrl = '',
   posePrompt = '',
   idempotencyKey = '',
+  ownerId = '',
   seed,
   outputSubDir = 'ai-stylist',
   outputFilenamePrefix = 'look',
@@ -98,14 +120,18 @@ const runPythonVirtualTryon = async ({
 
   let tryonResponse;
   try {
-    tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
-      headers: {
+    const requestHeaders = buildPythonInternalHeaders(
+      {
         ...form.getHeaders(),
         ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : {}),
         ...(poseUrl && posePrompt && POSE_MANAGEMENT_API_KEY
           ? { 'x-pose-management-key': POSE_MANAGEMENT_API_KEY }
           : {}),
       },
+      { ownerId },
+    );
+    tryonResponse = await axios.post(`${pythonTryonUrl}/api/virtual-tryon`, form, {
+      headers: requestHeaders,
       timeout: PYTHON_TRYON_TIMEOUT_MS,
     });
   } catch (error) {
@@ -178,5 +204,6 @@ const runPythonVirtualTryon = async ({
 module.exports = {
   PYTHON_TRYON_TIMEOUT_MS,
   appendImageToForm,
+  buildPythonInternalHeaders,
   runPythonVirtualTryon,
 };

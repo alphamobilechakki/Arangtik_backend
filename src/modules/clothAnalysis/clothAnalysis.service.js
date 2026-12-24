@@ -8,6 +8,7 @@ const clothCategoryService = require('../admin/clothCategory/clothCategory.servi
 const ApiError = require('../../utils/apiError');
 const aiVisionService = require('./aiVision.service');
 const { formatUploadUrl } = require('../../utils/url.util');
+const { buildPythonInternalHeaders } = require('../../utils/pythonTryon.helper');
 const {
   PYTHON_SERVICE_URL,
   PYTHON_CLOTH_API_URL,
@@ -131,11 +132,15 @@ const callPythonGarmentService = async (imagePath, optionsOrMode = {}) => {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const headers = buildPythonInternalHeaders(
+      options.idempotencyKey ? { 'Idempotency-Key': String(options.idempotencyKey) } : {},
+      { ownerId: options.ownerId || '' },
+    );
     try {
       response = await fetch(clothEndpoint, {
         method: 'POST',
         body: formData,
-        headers: options.idempotencyKey ? { 'Idempotency-Key': String(options.idempotencyKey) } : undefined,
+        headers: Object.keys(headers).length ? headers : undefined,
         signal: controller.signal,
       });
     } finally {
@@ -385,6 +390,7 @@ const runBackgroundClothingPipeline = async (itemId, userId, file, options = {})
       customPrompt: options.customPrompt || options.custom_prompt || null,
       itemCountOverride: options.itemCountOverride ?? options.item_count_override ?? null,
       idempotencyKey: `wardrobe-item-${itemId}`,
+      ownerId: userId ? String(userId) : '',
     });
     if (!processedGarments.length) {
       throw new ApiError(502, 'Cloth AI returned no generated garment images.');

@@ -39,6 +39,7 @@ const processAiSuggestionJob = async (job) => {
       garmentUrls,
       occasion,
       maxCombinations,
+      ownerId: userId ? String(userId) : '',
       outputSubDir: 'ai-suggestions',
       outputFilenamePrefix: `suggestion_${suggestionId}`,
       onProgress: (pct) => job.updateProgress(pct),
