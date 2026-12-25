@@ -12,4 +12,6 @@ const create = asyncHandler(async (req, res) => {
 const list = asyncHandler(async (req, res) => ApiResponse.success(res, await poseService.list(req.query), 'Poses fetched successfully'));
 const update = asyncHandler(async (req, res) => ApiResponse.success(res, await poseService.update(req.params.id, req.body), 'Pose updated successfully'));
 const remove = asyncHandler(async (req, res) => ApiResponse.success(res, await poseService.remove(req.params.id), 'Pose deactivated successfully'));
-module.exports = { create, list, update, remove };
+const coverage = asyncHandler(async (req, res) => ApiResponse.success(res, await poseService.getCoverage(), 'Pose coverage fetched successfully'));
+const backfillPreview = asyncHandler(async (req, res) => ApiResponse.success(res, await poseService.getBackfillPreview(), 'Pose backfill dry-run generated successfully'));
+module.exports = { create, list, update, remove, coverage, backfillPreview };

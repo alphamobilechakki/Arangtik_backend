@@ -1,4 +1,5 @@
 const AiLook = require('./aiLook.model');
+const AiSuggestion = require('../aiSuggestion/aiSuggestion.model');
 const User = require('../auth/user.model');
 const WardrobeItem = require('../wardrobe/wardrobeItem.model');
 const Jewellery = require('../jewellery/item/jewellery.model');
@@ -81,28 +82,16 @@ const resolvePoseCategory = (garments) => {
 const generateLook = async (userId, payload) => {
   const {
     topWearId, bottomWearId, jewelleryIds = [], eventId, maxCombinations = 1,
-    photographyStyle, posePreference, quality, customPrompt, seed,
+    photographyStyle, posePreference, quality, customPrompt, seed, idempotencyKey,
   } = payload;
 
-  // 1. Prevent duplicate concurrent generation per user
-  const activeLook = await AiLook.findOne({
-    userId,
-    isDeleted: { $ne: true },
-    status: { $in: ['PENDING', 'PROCESSING'] },
-  }).select('_id status');
-
-  if (activeLook) {
-    throw new ApiError(409, 'An AI look is already being generated. Please wait for it to finish.');
-  }
-
-  // 2. Resolve user avatar
+  // 1. Resolve user avatar, event & garments first (read-only validations)
   const user = await User.findById(userId).select('avatar gender referenceFace.imagePath');
   const avatarUrl = user?.avatar || user?.referenceFace?.imagePath || '';
   if (!avatarUrl) {
     throw new ApiError(400, 'Please upload or set a profile avatar first');
   }
 
-  // 3. Validate event ownership & map eventTypeCode to Python occasion
   let pythonOccasion = 'smart_casual';
   if (eventId) {
     const event = await Event.findOne({ _id: eventId, userId }).select('eventTypeCode');
@@ -112,7 +101,6 @@ const generateLook = async (userId, payload) => {
     pythonOccasion = mapEventToPythonOccasion(event.eventTypeCode);
   }
 
-  // 4. Validate garments & collect image URLs
   const garmentUrls = [];
   const selectedGarments = [];
   if (topWearId) {
@@ -126,29 +114,6 @@ const generateLook = async (userId, payload) => {
     garmentUrls.push(garment.imageUrl);
   }
 
-  const poseCategory = resolvePoseCategory(selectedGarments);
-  const poseCategoryIds = [];
-  const hasUnmatchedCategory = selectedGarments.some((garment) =>
-    garment.clothCategoryMatchStatus === 'UNMATCHED' && !garment.clothCategoryId);
-  for (const garment of selectedGarments) {
-    if (garment.clothCategoryId) {
-      poseCategoryIds.push(garment.clothCategoryId);
-      continue;
-    }
-    if (garment.clothCategoryMatchStatus === 'UNMATCHED') continue;
-    const matched = await clothCategoryService.matchForGarment({
-      name: garment.name,
-      subCategory: garment.subCategory,
-      category: garment.category,
-      tags: garment.type ? [garment.type] : [],
-    });
-    if (matched?._id) poseCategoryIds.push(matched._id);
-  }
-  const selectedPose = await poseService.chooseForClothCategories(
-    poseCategoryIds, hasUnmatchedCategory ? null : poseCategory, user?.gender,
-  );
-
-  // 5. Validate jewellery items & append their images to garments list
   if (jewelleryIds.length > 0) {
     const jewelleryItems = await Jewellery.find({ _id: { $in: jewelleryIds }, userId });
     if (jewelleryItems.length !== jewelleryIds.length) {
@@ -166,80 +131,163 @@ const generateLook = async (userId, payload) => {
     }
   }
 
-  // 6. Create PENDING record in MongoDB
+  const poseCategory = resolvePoseCategory(selectedGarments);
+  const poseCategoryIds = [];
+  for (const garment of selectedGarments) {
+    if (garment.clothCategoryId) {
+      poseCategoryIds.push(garment.clothCategoryId);
+      continue;
+    }
+    if (garment.clothCategoryMatchStatus === 'UNMATCHED') continue;
+    const matched = await clothCategoryService.matchForGarment({
+      name: garment.name,
+      subCategory: garment.subCategory,
+      category: garment.category,
+      tags: garment.type ? [garment.type] : [],
+    });
+    if (matched?._id) poseCategoryIds.push(matched._id);
+  }
+  const needsFullBody = Boolean(
+    bottomWearId || selectedGarments.some((g) => ['FULL_BODY', 'ONE_PIECE'].includes(String(g.category || '').toUpperCase()))
+  );
+
+  // 2. Serialize per-user lock across AI Stylist & AI Suggestion:
+  //    check active locks, enforce idempotent retry pose reuse, select pose, and create PENDING record atomically.
+  let selectedPose = null;
+  let idempotentReturn = null;
+  let createdAiLook = null;
   let aiLook;
   try {
-    aiLook = await AiLook.create({
+    aiLook = await poseService.withUserPoseSelectionLock(userId, async ({ assertOwnership }) => {
+    let existingFailedPoseId = null;
+    if (idempotencyKey) {
+      const prior = await AiLook.findOne({
+        userId,
+        idempotencyKey,
+        isDeleted: { $ne: true },
+      }).select('_id status poseId');
+      if (prior) {
+        if (['PENDING', 'PROCESSING', 'COMPLETED'].includes(prior.status)) {
+          idempotentReturn = { lookId: prior._id, status: prior.status, poseId: prior.poseId || null, idempotent: true };
+          return null;
+        }
+        if (prior.status === 'FAILED' && prior.poseId) {
+          existingFailedPoseId = prior.poseId;
+        }
+      }
+    }
+
+    const [activeLook, activeSuggestion] = await Promise.all([
+      AiLook.findOne({
+        userId,
+        isDeleted: { $ne: true },
+        status: { $in: ['PENDING', 'PROCESSING'] },
+      }).select('_id status'),
+      AiSuggestion.findOne({
+        userId,
+        isDeleted: { $ne: true },
+        status: { $in: ['PENDING', 'PROCESSING'] },
+      }).select('_id status'),
+    ]);
+
+    if (activeLook || activeSuggestion) {
+      throw new ApiError(409, 'Another AI look is already being generated. Please wait for it to finish.');
+    }
+
+    selectedPose = await poseService.chooseForOutfit({
       userId,
-      activeUserId: userId,
-      eventId: eventId || null,
-      topWearId: topWearId || null,
-      bottomWearId: bottomWearId || null,
-      poseId: selectedPose?._id || null,
-      jewelleryIds,
-      avatarUrl,
-      status: 'PENDING',
+      clothCategoryIds: poseCategoryIds,
+      garments: selectedGarments,
+      legacyCategory: poseCategory,
+      targetGender: user?.gender,
+      occasion: pythonOccasion,
+      needsFullBody,
+      existingPoseId: existingFailedPoseId,
+    });
+
+    try {
+      await assertOwnership();
+      createdAiLook = await AiLook.create({
+        userId,
+        activeUserId: userId,
+        eventId: eventId || null,
+        topWearId: topWearId || null,
+        bottomWearId: bottomWearId || null,
+        poseId: selectedPose?._id || null,
+        poseSelection: selectedPose?._selectionMeta || undefined,
+        ...(idempotencyKey && !existingFailedPoseId ? { idempotencyKey } : {}),
+        jewelleryIds,
+        avatarUrl,
+        status: 'PENDING',
+      });
+      return createdAiLook;
+    } catch (err) {
+      if (err.code === 11000) {
+        throw new ApiError(409, 'An AI look is already being generated. Please wait for it to finish.');
+      }
+      throw err;
+    }
     });
   } catch (err) {
-    if (err.code === 11000) {
-      throw new ApiError(409, 'An AI look is already being generated. Please wait for it to finish.');
+    if (createdAiLook?._id) {
+      await AiLook.deleteOne({ _id: createdAiLook._id, status: 'PENDING' }).catch(() => {});
     }
     throw err;
   }
 
-  let charge;
-  try {
-    charge = await coinService.chargeAction(userId, {
-      action: 'tryOnImage',
-      referenceId: String(aiLook._id),
-      metadata: { lookId: String(aiLook._id) },
-    });
-  } catch (err) {
-    await AiLook.deleteOne({ _id: aiLook._id });
-    throw err;
+  if (idempotentReturn) {
+    return idempotentReturn;
   }
 
-  // 7. Enqueue BullMQ job
-  let job;
+  let charge;
+  let jobEnqueued = false;
   try {
-    job = await enqueueAiStylistJob({
-    lookId: aiLook._id.toString(),
-    userId: userId.toString(),
-    avatarUrl,
-    garmentUrls,
-    occasion: pythonOccasion,
-    maxCombinations,
-    photographyStyle: photographyStyle || payload.photography_style,
-    posePreference: posePreference || payload.pose_preference,
-    quality,
-    customPrompt: customPrompt || payload.custom_prompt,
-    poseUrl: selectedPose?.imageUrl || '',
-    posePrompt: selectedPose?.prompt || '',
-    seed,
+    return await poseService.withUserPoseSelectionLock(userId, async ({ assertOwnership }) => {
+      await assertOwnership();
+      charge = await coinService.chargeAction(userId, {
+        action: 'tryOnImage',
+        referenceId: String(aiLook._id),
+        metadata: { lookId: String(aiLook._id) },
+      });
+      await assertOwnership();
+
+      const job = await enqueueAiStylistJob({
+        lookId: aiLook._id.toString(),
+        userId: userId.toString(),
+        avatarUrl,
+        garmentUrls,
+        occasion: pythonOccasion,
+        maxCombinations,
+        photographyStyle: photographyStyle || payload.photography_style,
+        posePreference: posePreference || payload.pose_preference,
+        quality,
+        customPrompt: customPrompt || payload.custom_prompt,
+        poseUrl: selectedPose?.imageUrl || '',
+        posePrompt: selectedPose?.prompt || '',
+        seed,
+      });
+      jobEnqueued = true;
+      await assertOwnership();
+      await AiLook.findOneAndUpdate(
+        { _id: aiLook._id, userId, status: 'PENDING', activeUserId: userId },
+        { $set: { bullmqJobId: job.id ? String(job.id) : '' } }
+      );
+      return { lookId: aiLook._id, status: aiLook.status };
     });
   } catch (err) {
-    if (charge.debitedAmount) {
+    if (jobEnqueued) throw err;
+    if (charge?.debitedAmount) {
       await coinService.creditCoins(userId, {
         amount: charge.debitedAmount,
         reason: 'Refund: try-on job could not be queued',
         referenceId: String(aiLook._id),
         metadata: { action: 'tryOnImage', lookId: String(aiLook._id), refund: true },
+        idempotencyKey: `ai-stylist-refund:${aiLook._id}`,
       });
     }
-    await AiLook.findByIdAndUpdate(aiLook._id, {
-      $set: { status: 'FAILED' },
-      $unset: { activeUserId: 1 },
-    });
+    await AiLook.deleteOne({ _id: aiLook._id, status: 'PENDING' });
     throw err;
   }
-
-  aiLook.bullmqJobId = job.id ? String(job.id) : '';
-  await aiLook.save();
-
-  return {
-    lookId: aiLook._id,
-    status: aiLook.status,
-  };
 };
 
 /**
@@ -321,6 +369,7 @@ const softDeleteLook = async (userId, lookId) => {
 
 module.exports = {
   mapEventToPythonOccasion,
+  resolvePoseCategory,
   generateLook,
   getSavedLooks,
   getLookById,

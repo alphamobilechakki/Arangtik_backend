@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 const ApiError = require('../../../utils/apiError');
+const Pose = require('../pose/pose.model');
+const poseGeometryFamilies = require('../pose/poseGeometryFamilies.json');
+const { getPoseCategoryIds, inferUnambiguousGender } = require('../pose/adminPoseSelection.helpers');
 const {
   PROMPT_COLLECTIONS,
   firstValue,
@@ -236,23 +239,28 @@ const correlateTryonJobs = async (jobIds = []) => {
   const [looks, suggestions] = await Promise.all([
     getCollection('ailooks').find(
       { pythonJobId: { $in: cleanIds } },
-      { projection: { _id: 1, userId: 1, status: 1, pythonJobId: 1, poseId: 1, createdAt: 1, updatedAt: 1 } },
+      { projection: { _id: 1, userId: 1, status: 1, pythonJobId: 1, poseId: 1, poseSelection: 1, createdAt: 1, updatedAt: 1 } },
     ).toArray().catch(() => []),
     getCollection('aisuggestions').find(
       { pythonJobId: { $in: cleanIds } },
-      { projection: { _id: 1, userId: 1, status: 1, pythonJobId: 1, eventType: 1, createdAt: 1, updatedAt: 1 } },
+      { projection: { _id: 1, userId: 1, status: 1, pythonJobId: 1, eventType: 1, poseId: 1, poseSelection: 1, createdAt: 1, updatedAt: 1 } },
     ).toArray().catch(() => []),
   ]);
   const userIds = [...new Set([...looks, ...suggestions].map((d) => d.userId).filter(Boolean))];
-  const users = userIds.length
-    ? await getCollection('users').find(
-      { _id: { $in: userIds } },
-      { projection: { _id: 1, name: 1 } },
-    ).toArray().catch(() => [])
-    : [];
+  const poseObjectIds = [...new Set([...looks, ...suggestions].map((d) => d.poseId).filter(Boolean))];
+  const [users, poses] = await Promise.all([
+    userIds.length
+      ? getCollection('users').find({ _id: { $in: userIds } }, { projection: { _id: 1, name: 1 } }).toArray().catch(() => [])
+      : Promise.resolve([]),
+    poseObjectIds.length
+      ? getCollection('poses').find({ _id: { $in: poseObjectIds } }, { projection: { _id: 1, name: 1, targetGender: 1 } }).toArray().catch(() => [])
+      : Promise.resolve([]),
+  ]);
   const userNameMap = new Map(users.map((u) => [String(u._id), u.name || 'User']));
+  const poseNameMap = new Map(poses.map((p) => [String(p._id), p.name || 'Pose']));
   const byJobId = new Map();
   for (const look of looks) {
+    const poseIdStr = look.poseId ? String(look.poseId) : null;
     byJobId.set(look.pythonJobId, {
       subFeature: 'ai_stylist',
       lookId: String(look._id),
@@ -260,17 +268,24 @@ const correlateTryonJobs = async (jobIds = []) => {
       userName: look.userId ? (userNameMap.get(String(look.userId)) || null) : null,
       status: look.status || null,
       usedSavedPose: Boolean(look.poseId),
+      poseId: poseIdStr,
+      poseName: poseIdStr ? (poseNameMap.get(poseIdStr) || null) : null,
+      poseSelection: look.poseSelection || null,
       durationMs: look.createdAt && look.updatedAt ? Math.max(0, new Date(look.updatedAt) - new Date(look.createdAt)) : null,
     });
   }
   for (const sug of suggestions) {
+    const poseIdStr = sug.poseId ? String(sug.poseId) : null;
     byJobId.set(sug.pythonJobId, {
       subFeature: 'ai_suggestion',
       suggestionId: String(sug._id),
       userId: sug.userId ? String(sug.userId) : null,
       userName: sug.userId ? (userNameMap.get(String(sug.userId)) || null) : null,
       status: sug.status || null,
-      usedSavedPose: false,
+      usedSavedPose: Boolean(sug.poseId),
+      poseId: poseIdStr,
+      poseName: poseIdStr ? (poseNameMap.get(poseIdStr) || null) : null,
+      poseSelection: sug.poseSelection || null,
       durationMs: sug.createdAt && sug.updatedAt ? Math.max(0, new Date(sug.updatedAt) - new Date(sug.createdAt)) : null,
     });
   }
@@ -358,6 +373,9 @@ const getUsageAnalytics = async (filters = {}) => {
       singlePassSuccesses: req.singlePassAvoided || 0,
       fallbacks,
       usedSavedPose: corr?.usedSavedPose || false,
+      poseId: corr?.poseId || null,
+      poseName: corr?.poseName || null,
+      poseSelection: corr?.poseSelection || null,
       generatedImages: req.generatedImages || 0,
       fluxCredits: credits || 0,
       processingTimeMs: corr?.durationMs ?? (req.latencyTotalMs > 0 ? Math.round(req.latencyTotalMs) : null),
@@ -618,6 +636,84 @@ const getUsageAnalytics = async (filters = {}) => {
   // Attach request-level preview list (top 20 most recent) + full summaries without inflating /usage payload
   const sortedRequests = [...requestRecords].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
+  // Pose selection telemetry (deterministic backend selection is never counted as OpenAI spend)
+  const tryonReqs = [...requestRecords]
+    .filter((r) => r.feature === 'tryon')
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+  const poseCounts = new Map();
+  const geometryCounts = new Map();
+  const modeCounts = new Map();
+  const lastPoseByUser = new Map();
+  const lastGeometryByUser = new Map();
+  let consecutiveRepeats = 0;
+  let consecutiveGeometryRepeats = 0;
+  let unknownGeometryRecords = 0;
+  let primaryPoolSum = 0;
+  let candidatePoolSum = 0;
+  let poolSampleCount = 0;
+  for (const r of tryonReqs) {
+    if (r.poseId) {
+      const prev = poseCounts.get(r.poseId) || { poseId: r.poseId, poseName: r.poseName || r.poseId, count: 0 };
+      prev.count += 1;
+      poseCounts.set(r.poseId, prev);
+      const uKey = String(r.userId || 'global');
+      if (lastPoseByUser.get(uKey) === r.poseId) consecutiveRepeats += 1;
+      lastPoseByUser.set(uKey, r.poseId);
+      const geometryFamilyId = r.poseSelection?.geometryFamilyId
+        || poseGeometryFamilies[String(r.poseId)]?.geometryFamilyId
+        || null;
+      if (geometryFamilyId) {
+        const family = geometryCounts.get(geometryFamilyId) || { geometryFamilyId, count: 0 };
+        family.count += 1;
+        geometryCounts.set(geometryFamilyId, family);
+        if (lastGeometryByUser.get(uKey) === geometryFamilyId) consecutiveGeometryRepeats += 1;
+        lastGeometryByUser.set(uKey, geometryFamilyId);
+      } else {
+        unknownGeometryRecords += 1;
+        lastGeometryByUser.set(uKey, null);
+      }
+    }
+    const sel = r.poseSelection;
+    if (sel?.mode) {
+      modeCounts.set(sel.mode, (modeCounts.get(sel.mode) || 0) + 1);
+    }
+    if (typeof sel?.candidatePoolSize === 'number' && sel.candidatePoolSize > 0) {
+      primaryPoolSum += Number(sel.primaryPoolSize || 0);
+      candidatePoolSum += Number(sel.candidatePoolSize || 0);
+      poolSampleCount += 1;
+    }
+  }
+  const catalogPoses = await Pose.find({}).select('_id imageFilename clothCategoryId clothCategoryIds targetGender isActive').lean();
+  const activeCatalogPoses = catalogPoses.filter((pose) => pose.isActive !== false);
+  const catalogFamilies = new Map();
+  for (const pose of activeCatalogPoses) {
+    const geometry = poseGeometryFamilies[String(pose._id)];
+    if (geometry?.imageFilename === pose.imageFilename && geometry.geometryFamilyId) {
+      catalogFamilies.set(geometry.geometryFamilyId, (catalogFamilies.get(geometry.geometryFamilyId) || 0) + 1);
+    }
+  }
+  const compatiblePoseIds = activeCatalogPoses.filter((pose) =>
+    getPoseCategoryIds(pose).length > 0 && Boolean(inferUnambiguousGender(pose).value)
+  ).length;
+  const poseAnalytics = {
+    totalTryonRequests: tryonReqs.length,
+    savedPoseRequests: tryonReqs.filter((r) => r.usedSavedPose).length,
+    totalPoseRecords: catalogPoses.length,
+    compatiblePoseIds,
+    uniqueGeometryFamilies: catalogFamilies.size,
+    nearDuplicatePoseGroups: [...catalogFamilies.values()].filter((count) => count > 1).length,
+    uniquePosesUsed: poseCounts.size,
+    uniqueGeometryFamiliesUsed: geometryCounts.size,
+    consecutiveRepeats,
+    consecutiveGeometryRepeats,
+    unknownOrLowConfidenceGeometryRecords: unknownGeometryRecords,
+    avgPrimaryPoolSize: poolSampleCount > 0 ? Number((primaryPoolSum / poolSampleCount).toFixed(2)) : null,
+    avgCandidatePoolSize: poolSampleCount > 0 ? Number((candidatePoolSum / poolSampleCount).toFixed(2)) : null,
+    selectionModes: [...modeCounts.entries()].map(([mode, count]) => ({ mode, count })),
+    distribution: [...poseCounts.values()].sort((a, b) => b.count - a.count).slice(0, 12),
+    geometryDistribution: [...geometryCounts.values()].sort((a, b) => b.count - a.count).slice(0, 12),
+  };
+
   return {
     days,
     startDate: startDate || null,
@@ -679,6 +775,7 @@ const getUsageAnalytics = async (filters = {}) => {
     promptSimilarity,
     costUnavailableCalls: rows.filter((r) => r.costSource === 'unavailable').reduce((sum, r) => sum + r.calls, 0),
     featureBreakdown: [...subFeatureMap.values()],
+    poseAnalytics,
     telemetryCoverage,
     rows: rows.sort((a, b) => (b.estimatedCostUsd || 0) - (a.estimatedCostUsd || 0)),
     dailyTrend,

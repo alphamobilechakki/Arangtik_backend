@@ -13,6 +13,8 @@ const aiSuggestionQueueModule = require('../src/queues/aiSuggestion/aiSuggestion
 const aiStylistQueueModule = require('../src/queues/aiStylist/aiStylist.queue');
 const coinService = require('../src/modules/subscription/coins/coin.service');
 const aiSuggestionPrompt = require('../src/modules/aiSuggestion/aiSuggestion.prompt');
+const poseService = require('../src/modules/admin/pose/adminPose.service');
+const clothCategoryService = require('../src/modules/admin/clothCategory/clothCategory.service');
 const originalGenerateSuggestedCombinations = aiSuggestionPrompt.generateSuggestedCombinations;
 
 // Prevent tests from calling the configured Gemini API key, even when .env is production-shaped.
@@ -131,6 +133,21 @@ let storedLook = null;
 let stylistQueuedPayload = null;
 const coinCharges = [];
 const coinRefunds = [];
+const lockStore = new Map();
+const mockRedisClient = {
+  status: 'ready',
+  async set(key, token) {
+    if (lockStore.has(key)) return null;
+    lockStore.set(key, token);
+    return 'OK';
+  },
+  async eval(script, _count, key, token) {
+    if (lockStore.get(key) !== token) return 0;
+    if (script.includes('pexpire')) return 1;
+    lockStore.delete(key);
+    return 1;
+  },
+};
 
 const originals = {
   subFindOne: UserSubscription.findOne,
@@ -142,7 +159,9 @@ const originals = {
   jewelleryFind: Jewellery.find,
   aiLookFindOne: AiLook.findOne,
   aiLookCreate: AiLook.create,
+  aiLookFindOneAndUpdate: AiLook.findOneAndUpdate,
   aiLookFindByIdAndUpdate: AiLook.findByIdAndUpdate,
+  aiLookDeleteOne: AiLook.deleteOne,
   sugCreate: AiSuggestion.create,
   sugFindById: AiSuggestion.findById,
   sugFindByIdAndUpdate: AiSuggestion.findByIdAndUpdate,
@@ -151,10 +170,13 @@ const originals = {
   sugFind: AiSuggestion.find,
   sugCount: AiSuggestion.countDocuments,
   isRedisAvailable: redisConfig.isRedisAvailable,
+  getRedisClient: redisConfig.getRedisClient,
   aiSuggestionQueueAdd: aiSuggestionQueueModule.aiSuggestionQueue.add,
   aiStylistQueueAdd: aiStylistQueueModule.aiStylistQueue.add,
   chargeAction: coinService.chargeAction,
   creditCoins: coinService.creditCoins,
+  chooseForOutfit: poseService.chooseForOutfit,
+  matchForGarment: clothCategoryService.matchForGarment,
 };
 
 test.before(() => {
@@ -168,6 +190,12 @@ test.before(() => {
           }
         : null
     );
+  poseService.chooseForOutfit = async () => ({
+    _id: new mongoose.Types.ObjectId(),
+    imageUrl: 'http://localhost:8083/uploads/poses/test.png',
+    prompt: 'Test pose prompt',
+  });
+  clothCategoryService.matchForGarment = async () => null;
 
   User.findById = () =>
     makeQueryChain({
@@ -211,6 +239,11 @@ test.before(() => {
     if (storedLook && update?.$set) Object.assign(storedLook, update.$set);
     return storedLook;
   };
+  AiLook.deleteOne = async () => ({ deletedCount: 1 });
+  AiLook.findOneAndUpdate = async (_filter, update) => {
+    if (storedLook && update?.$set) Object.assign(storedLook, update.$set);
+    return storedLook;
+  };
 
   const wrapDoc = (data) => ({
     ...data,
@@ -241,6 +274,11 @@ test.before(() => {
       return makeQueryChain(null);
     }
     if (update?.$set) Object.assign(storedSuggestion, update.$set);
+    if (update?.$inc) {
+      for (const [field, amount] of Object.entries(update.$inc)) {
+        storedSuggestion[field] = Number(storedSuggestion[field] || 0) + Number(amount);
+      }
+    }
     if (update?.$unset?.expiresAt !== undefined) delete storedSuggestion.expiresAt;
     return makeQueryChain(storedSuggestion);
   };
@@ -250,6 +288,7 @@ test.before(() => {
     storedSuggestion && !storedSuggestion.isDeleted ? 1 : 0;
 
   redisConfig.isRedisAvailable = () => redisOnline;
+  redisConfig.getRedisClient = () => mockRedisClient;
   aiSuggestionQueueModule.aiSuggestionQueue.add = async (_name, data, opts) => {
     if (queuedFailure) throw new Error('queue unavailable');
     enqueuedPayload = { data, opts };
@@ -469,7 +508,9 @@ test.after(async () => {
   Jewellery.find = originals.jewelleryFind;
   AiLook.findOne = originals.aiLookFindOne;
   AiLook.create = originals.aiLookCreate;
+  AiLook.findOneAndUpdate = originals.aiLookFindOneAndUpdate;
   AiLook.findByIdAndUpdate = originals.aiLookFindByIdAndUpdate;
+  AiLook.deleteOne = originals.aiLookDeleteOne;
   AiSuggestion.create = originals.sugCreate;
   AiSuggestion.findById = originals.sugFindById;
   AiSuggestion.findByIdAndUpdate = originals.sugFindByIdAndUpdate;
@@ -478,10 +519,13 @@ test.after(async () => {
   AiSuggestion.find = originals.sugFind;
   AiSuggestion.countDocuments = originals.sugCount;
   redisConfig.isRedisAvailable = originals.isRedisAvailable;
+  redisConfig.getRedisClient = originals.getRedisClient;
   aiSuggestionQueueModule.aiSuggestionQueue.add = originals.aiSuggestionQueueAdd;
   aiStylistQueueModule.aiStylistQueue.add = originals.aiStylistQueueAdd;
   coinService.chargeAction = originals.chargeAction;
   coinService.creditCoins = originals.creditCoins;
+  poseService.chooseForOutfit = originals.chooseForOutfit;
+  clothCategoryService.matchForGarment = originals.matchForGarment;
   aiSuggestionPrompt.generateSuggestedCombinations = originalGenerateSuggestedCombinations;
   await closeAllQueues();
   await redisConfig.closeRedisConnection();

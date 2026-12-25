@@ -16,7 +16,17 @@ const aiSuggestionQueue = createQueue(AI_SUGGESTION_QUEUE_NAME, {
  * Enqueue a virtual try-on generation job for an AI Suggestion
  */
 const enqueueAiSuggestionJob = async (payload) => {
-  const { suggestionId, userId, avatarUrl, garmentUrls, occasion, maxCombinations } = payload;
+  const {
+    suggestionId,
+    generationAttempt = 1,
+    userId,
+    avatarUrl,
+    garmentUrls,
+    occasion,
+    maxCombinations,
+    poseUrl,
+    posePrompt,
+  } = payload;
 
   const job = await aiSuggestionQueue.add(
     `suggestion-tryon-${suggestionId}`,
@@ -27,9 +37,11 @@ const enqueueAiSuggestionJob = async (payload) => {
       garmentUrls,
       occasion: occasion || 'smart_casual',
       maxCombinations: maxCombinations || 1,
+      poseUrl: poseUrl || '',
+      posePrompt: posePrompt || '',
     },
     {
-      jobId: `ai-suggestion-${suggestionId}-${Date.now()}`,
+      jobId: `ai-suggestion-${suggestionId}-${generationAttempt}`,
     }
   );
 

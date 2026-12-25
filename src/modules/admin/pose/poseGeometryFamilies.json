@@ -1,0 +1,320 @@
+{
+  "6b23d8c712b9ddd8451d9bac": {
+    "imageFilename": "img_mxrjutou_2e4173.png",
+    "geometryFamilyId": "gf-550af08ad972",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c25212b9ddd8451f618f": {
+    "imageFilename": "img_mxsjfg8a_693aca.png",
+    "geometryFamilyId": "gf-3d006c9c3ae1",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c25812b9ddd8451f6198": {
+    "imageFilename": "img_mxsjgdeb_0893c3.png",
+    "geometryFamilyId": "gf-95f727859b7e",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c25f12b9ddd8451f619d": {
+    "imageFilename": "img_mxsjgi3x_e9a98b.png",
+    "geometryFamilyId": "gf-0a6817807dd5",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c26612b9ddd8451f61a2": {
+    "imageFilename": "img_mxsjgnd9_f101a6.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c26d12b9ddd8451f61a7": {
+    "imageFilename": "img_mxsjgtto_80ea01.png",
+    "geometryFamilyId": "gf-eb63384ca718",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c27a12b9ddd8451f61b1": {
+    "imageFilename": "img_mxsjh3b5_28fa6a.png",
+    "geometryFamilyId": "gf-e0e3a8377576",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c28112b9ddd8451f61b6": {
+    "imageFilename": "img_mxsjh7yn_abc6e3.png",
+    "geometryFamilyId": "gf-8e3e70885c07",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c28a12b9ddd8451f61bb": {
+    "imageFilename": "img_mxsjhezo_e73357.png",
+    "geometryFamilyId": "gf-fe8137d4034e",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c29112b9ddd8451f61c0": {
+    "imageFilename": "img_mxsjhkpj_f6b8ff.png",
+    "geometryFamilyId": "gf-04cd2e580cba",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c29712b9ddd8451f61c9": {
+    "imageFilename": "img_mxsjhqc5_29d2bd.png",
+    "geometryFamilyId": "gf-11f824621713",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c29f12b9ddd8451f61ce": {
+    "imageFilename": "img_mxsjhvae_5e9b6a.png",
+    "geometryFamilyId": "gf-3d006c9c3ae1",
+    "geometryConfidence": 0.882,
+    "geometryStatus": "measured"
+  },
+  "6b24c2a512b9ddd8451f61d3": {
+    "imageFilename": "img_mxsji140_99431c.png",
+    "geometryFamilyId": "gf-1467b9d11354",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c2ab12b9ddd8451f61d8": {
+    "imageFilename": "img_mxsji5fb_f5942e.png",
+    "geometryFamilyId": "gf-5f9cd4a6d1d1",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c2ae12b9ddd8451f61de": {
+    "imageFilename": "img_mxsji946_1e5f1f.png",
+    "geometryFamilyId": "gf-203a3db09406",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c2b112b9ddd8451f61e7": {
+    "imageFilename": "img_mxsjibh0_3ddaa0.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2b612b9ddd8451f61ec": {
+    "imageFilename": "img_mxsjie4d_b98558.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2bd12b9ddd8451f61f1": {
+    "imageFilename": "img_mxsjiiww_399ce9.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2c612b9ddd8451f61f6": {
+    "imageFilename": "img_mxsjipfl_186adf.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2cc12b9ddd8451f61fb": {
+    "imageFilename": "img_mxsjiv8r_74f577.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2d312b9ddd8451f6204": {
+    "imageFilename": "img_mxsjizxe_78cf5f.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2d712b9ddd8451f6209": {
+    "imageFilename": "img_mxsjj44u_d51720.png",
+    "geometryFamilyId": "gf-b35a7fa62a1a",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c2d912b9ddd8451f620e": {
+    "imageFilename": "img_mxsjj6i4_f5c574.png",
+    "geometryFamilyId": "gf-d582d57321ae",
+    "geometryConfidence": 0.882,
+    "geometryStatus": "measured"
+  },
+  "6b24c2dd12b9ddd8451f6213": {
+    "imageFilename": "img_mxsjj8no_c30568.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2e012b9ddd8451f6218": {
+    "imageFilename": "img_mxsjjbbc_e0a16a.png",
+    "geometryFamilyId": "gf-6a04ba357877",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24c2e312b9ddd8451f621d": {
+    "imageFilename": "img_mxsjjdte_1e6e19.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2e512b9ddd8451f6222": {
+    "imageFilename": "img_mxsjjftd_04662d.png",
+    "geometryFamilyId": "gf-ceada3c23635",
+    "geometryConfidence": 0.824,
+    "geometryStatus": "measured"
+  },
+  "6b24c2e812b9ddd8451f6227": {
+    "imageFilename": "img_mxsjjhte_2b4fc4.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2eb12b9ddd8451f622d": {
+    "imageFilename": "img_mxsjjk7p_da440d.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2f112b9ddd8451f6236": {
+    "imageFilename": "img_mxsjjmzy_1997c7.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2f712b9ddd8451f623b": {
+    "imageFilename": "img_mxsjjs0u_cac9a4.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c2fe12b9ddd8451f6240": {
+    "imageFilename": "img_mxsjjwqm_eb9f23.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c6391dc87adb55288ec0": {
+    "imageFilename": "img_mxsk1njp_e77f91.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24c63f1dc87adb55288ec5": {
+    "imageFilename": "img_mxsk1sey_3b11e9.png",
+    "geometryFamilyId": "gf-1467b9d11354",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff498867": {
+    "imageFilename": "img_mxsrlhzi_c2d03e.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24f8129a57c513ff498868": {
+    "imageFilename": "img_mxsrli0p_b4d73e.png",
+    "geometryFamilyId": "gf-6c5650000bdb",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff498869": {
+    "imageFilename": "img_mxsrli1d_c47717.png",
+    "geometryFamilyId": "gf-47fd61d01046",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff49886d": {
+    "imageFilename": "img_mxsrlu5m_533fa1.png",
+    "geometryFamilyId": "gf-9e4125126518",
+    "geometryConfidence": 0.824,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff49886e": {
+    "imageFilename": "img_mxsrlu65_988e2c.png",
+    "geometryFamilyId": "gf-44b6b6c0f449",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff49886c": {
+    "imageFilename": "img_mxsrli56_914c2a.png",
+    "geometryFamilyId": "gf-16bedbfd33a6",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff49886f": {
+    "imageFilename": "img_mxsrlu6z_317d2c.png",
+    "geometryFamilyId": "gf-782398b8d151",
+    "geometryConfidence": 0.941,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff49886a": {
+    "imageFilename": "img_mxsrli2d_e6a707.png",
+    "geometryFamilyId": "gf-b42a77c1e942",
+    "geometryConfidence": 0.882,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff498872": {
+    "imageFilename": "img_mxsrlu8r_42606d.png",
+    "geometryFamilyId": "gf-6d819d997913",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff498870": {
+    "imageFilename": "img_mxsrlu7o_6a4ef9.png",
+    "geometryFamilyId": "gf-36ff12a262f5",
+    "geometryConfidence": 0.941,
+    "geometryStatus": "measured"
+  },
+  "6b24f8129a57c513ff498871": {
+    "imageFilename": "img_mxsrlu88_b0cf00.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24f8129a57c513ff49886b": {
+    "imageFilename": "img_mxsrli48_c3e23b.png",
+    "geometryFamilyId": "gf-d9712beda009",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f92b3b9636c0a7300253": {
+    "imageFilename": "img_mxsrshzc_09b443.png",
+    "geometryFamilyId": "gf-ecbc295c4f19",
+    "geometryConfidence": 0.941,
+    "geometryStatus": "measured"
+  },
+  "6b24f92b3b9636c0a7300254": {
+    "imageFilename": "img_mxsrsi07_493e03.png",
+    "geometryFamilyId": "gf-278b102e36af",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f92b3b9636c0a7300256": {
+    "imageFilename": "img_mxsrsi27_2fd211.png",
+    "geometryFamilyId": null,
+    "geometryConfidence": null,
+    "geometryStatus": "unknown"
+  },
+  "6b24f92b3b9636c0a7300257": {
+    "imageFilename": "img_mxsrsi2q_9b4b0b.png",
+    "geometryFamilyId": "gf-77b93e88bf74",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24f92b3b9636c0a7300255": {
+    "imageFilename": "img_mxsrsi15_1e48b9.png",
+    "geometryFamilyId": "gf-ff383996da7c",
+    "geometryConfidence": 0.882,
+    "geometryStatus": "measured"
+  },
+  "6b24faf202ccd9c6468cabb2": {
+    "imageFilename": "img_mxss2e93_762eeb.png",
+    "geometryFamilyId": "gf-bb3a6daa979e",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  },
+  "6b24faf202ccd9c6468cabb3": {
+    "imageFilename": "img_mxss2e9z_5f2dbf.png",
+    "geometryFamilyId": "gf-91cf4b17ecc1",
+    "geometryConfidence": 1.0,
+    "geometryStatus": "measured"
+  }
+}

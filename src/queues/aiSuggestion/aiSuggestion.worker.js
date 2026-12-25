@@ -27,7 +27,9 @@ const emitSuggestionStatus = (userId, payload) => {
  * BullMQ processor: calls Python /api/virtual-tryon, saves result image, updates AiSuggestion
  */
 const processAiSuggestionJob = async (job) => {
-  const { suggestionId, userId, avatarUrl, garmentUrls, occasion, maxCombinations } = job.data;
+  const {
+    suggestionId, userId, avatarUrl, garmentUrls, occasion, maxCombinations, poseUrl, posePrompt,
+  } = job.data;
 
   await AiSuggestion.findByIdAndUpdate(suggestionId, { status: 'PROCESSING' });
   emitSuggestionStatus(userId, { suggestionId, status: 'PROCESSING' });
@@ -39,6 +41,9 @@ const processAiSuggestionJob = async (job) => {
       garmentUrls,
       occasion,
       maxCombinations,
+      poseUrl: poseUrl || '',
+      posePrompt: posePrompt || '',
+      idempotencyKey: `ai-suggestion-${suggestionId}`,
       ownerId: userId ? String(userId) : '',
       outputSubDir: 'ai-suggestions',
       outputFilenamePrefix: `suggestion_${suggestionId}`,

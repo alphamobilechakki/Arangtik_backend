@@ -85,6 +85,29 @@ const aiLookSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    idempotencyKey: {
+      type: String,
+      default: undefined,
+      trim: true,
+    },
+    poseSelection: {
+      mode: { type: String, default: '' },
+      reason: { type: String, default: '' },
+      primaryPoolSize: { type: Number, default: 0 },
+      expandedPoolSize: { type: Number, default: 0 },
+      candidatePoolSize: { type: Number, default: 0 },
+      compatiblePoseIdCount: { type: Number, default: 0 },
+      compatibleGeometryFamilyCount: { type: Number, default: 0 },
+      compatibleNearDuplicateGroupCount: { type: Number, default: 0 },
+      unknownGeometryCount: { type: Number, default: 0 },
+      geometryFamilyId: { type: String, default: null },
+      geometryConfidence: { type: Number, default: null },
+      geometryDiversityApplied: { type: Boolean, default: false },
+      geometryRepeat: { type: Boolean, default: false },
+      recentExcludedCount: { type: Number, default: 0 },
+      usedSavedPosePrompt: { type: Boolean, default: false },
+      selectionMs: { type: Number, default: 0 },
+    },
     isDeleted: {
       type: Boolean,
       default: false,
@@ -111,6 +134,14 @@ aiLookSchema.pre('save', function (next) {
 });
 
 aiLookSchema.index({ userId: 1, isDeleted: 1, createdAt: -1 });
+aiLookSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  {
+    name: 'userId_1_idempotencyKey_1_valid_unique',
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string', $gt: '' } },
+  }
+);
 aiLookSchema.index({ activeUserId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.models.AiLook || mongoose.model('AiLook', aiLookSchema);

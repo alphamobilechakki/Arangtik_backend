@@ -14,6 +14,8 @@ const imageUpload = upload.createMulterInstance({
 
 router.use(protectAdmin);
 router.get('/', controller.list);
+router.get('/coverage', controller.coverage);
+router.get('/backfill-preview', controller.backfillPreview);
 router.post('/', imageUpload, controller.create);
 router.patch('/:id', controller.update);
 router.delete('/:id', controller.remove);

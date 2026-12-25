@@ -3,7 +3,11 @@ const ApiResponse = require('../../utils/apiResponse');
 const aiStylistService = require('./aiStylist.service');
 
 const generateLook = asyncHandler(async (req, res) => {
-  const result = await aiStylistService.generateLook(req.user.id || req.user._id, req.body);
+  const idempotencyKey = (req.get?.('idempotency-key') || req.headers?.['idempotency-key'] || req.body?.idempotencyKey || '').trim() || undefined;
+  const result = await aiStylistService.generateLook(req.user.id || req.user._id, {
+    ...req.body,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+  });
   return ApiResponse.success(res, result, 'AI look generation started', 202);
 });
 

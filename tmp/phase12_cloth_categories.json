@@ -1,0 +1,122 @@
+[
+  {
+    "_id": "6b23bfea41cd1d4d132b14d6",
+    "slug": "saree",
+    "name": "Saree",
+    "tryOnRole": "FULL_BODY"
+  },
+  {
+    "_id": "6b23bfea41cd1d4d132b14d7",
+    "slug": "lehenga",
+    "name": "Lehenga",
+    "tryOnRole": "FULL_BODY"
+  },
+  {
+    "_id": "6b23bfea41cd1d4d132b14d8",
+    "slug": "kurta",
+    "name": "Kurta",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23bfea41cd1d4d132b14d9",
+    "slug": "formal-outfit",
+    "name": "Formal Outfit",
+    "tryOnRole": "ONE_PIECE"
+  },
+  {
+    "_id": "6b23bfea41cd1d4d132b14da",
+    "slug": "western-outfit",
+    "name": "Western Outfit",
+    "tryOnRole": "ONE_PIECE"
+  },
+  {
+    "_id": "6b23bfea41cd1d4d132b14db",
+    "slug": "normal-outfit",
+    "name": "Normal Outfit",
+    "tryOnRole": "ONE_PIECE"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14de",
+    "slug": "blouse",
+    "name": "Blouse",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14df",
+    "slug": "shirt",
+    "name": "Shirt",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e0",
+    "slug": "t-shirt",
+    "name": "T-shirt",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e1",
+    "slug": "top",
+    "name": "Top",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e2",
+    "slug": "sweater",
+    "name": "Sweater",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e3",
+    "slug": "hoodie",
+    "name": "Hoodie",
+    "tryOnRole": "UPPER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e4",
+    "slug": "jacket",
+    "name": "Jacket",
+    "tryOnRole": "OUTERWEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e5",
+    "slug": "blazer",
+    "name": "Blazer",
+    "tryOnRole": "OUTERWEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e6",
+    "slug": "coat",
+    "name": "Coat",
+    "tryOnRole": "OUTERWEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e7",
+    "slug": "jeans",
+    "name": "Jeans",
+    "tryOnRole": "LOWER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e8",
+    "slug": "trousers",
+    "name": "Trousers",
+    "tryOnRole": "LOWER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14e9",
+    "slug": "skirt",
+    "name": "Skirt",
+    "tryOnRole": "LOWER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14ea",
+    "slug": "shorts",
+    "name": "Shorts",
+    "tryOnRole": "LOWER_WEAR"
+  },
+  {
+    "_id": "6b23c03941cd1d4d132b14eb",
+    "slug": "dress",
+    "name": "Dress",
+    "tryOnRole": "ONE_PIECE"
+  }
+]

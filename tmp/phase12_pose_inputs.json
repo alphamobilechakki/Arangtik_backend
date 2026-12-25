@@ -1,0 +1,498 @@
+[
+  {
+    "_id": "6b23d8c712b9ddd8451d9bac",
+    "name": "Men Beige Polo Mannequin Outfit pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxrjutou_2e4173.png",
+    "imageFilename": "img_mxrjutou_2e4173.png",
+    "prompt": "Pose the model standing straight with feet shoulder-width apart. Have hands placed casually in pockets, with thumbs visible. Position the head facing forward, maintaining a neutral expression. Ensure the t-shirt is clearly visible, with the torso slightly angled to showcase the fit. Frame the shot from the waist up to emphasize the garment while keeping the background neutral.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c25212b9ddd8451f618f",
+    "name": "Men Casual Beige Mannequin Outfit pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjfg8a_693aca.png",
+    "imageFilename": "img_mxsjfg8a_693aca.png",
+    "prompt": "Pose the model in a relaxed stance with one leg crossed in front of the other, weight shifted onto the back leg. Position the hands in pockets or relaxed at the sides. Tilt the head slightly to one side, looking toward the camera. Ensure the t-shirt is fully visible, with the upper body facing forward. Frame the shot to capture the model from mid-thigh up, allowing for a clear view of the t-shirt and overall silhouette.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c25812b9ddd8451f6198",
+    "name": "Men Faceless Man in Thoughtful Beige Pose pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjgdeb_0893c3.png",
+    "imageFilename": "img_mxsjgdeb_0893c3.png",
+    "prompt": "Pose the model seated on a low pedestal with one leg crossed over the other. Position the right hand resting thoughtfully on the chin, while the left arm is relaxed at the side. Tilt the head slightly downward and to the left, creating a contemplative expression. Ensure the t-shirt is fully visible, with the collar and sleeves clearly defined. Frame the shot to capture the upper body and head, focusing on the garment's fit and style.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c25f12b9ddd8451f619d",
+    "name": "Men Faceless Mannequin in Beige Armchair pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjgi3x_e9a98b.png",
+    "imageFilename": "img_mxsjgi3x_e9a98b.png",
+    "prompt": "Pose a seated figure in a relaxed position on a chair, with one leg crossed over the other. The right hand rests thoughtfully on the chin, while the left arm is relaxed on the armrest. The head is slightly tilted to the side, facing forward. Ensure the t-shirt is clearly visible, with the upper body angled slightly towards the camera for a dynamic look. Frame the shot to capture the upper body and the chair, emphasizing the relaxed yet engaged posture.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c26612b9ddd8451f61a2",
+    "name": "Men Faceless Mannequin in Beige Outfit pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjgnd9_f101a6.png",
+    "imageFilename": "img_mxsjgnd9_f101a6.png",
+    "prompt": "Pose a mannequin walking forward with a slight lean to one side. The left arm should be relaxed and hanging naturally, while the right arm is bent at the elbow, with the hand positioned near the waist. The head should be facing slightly to the right, showcasing the neckline of the t-shirt. Ensure the garment is fully visible, with the lower half of the body framed from the waist down to highlight the fit of the t-shirt and pants.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c26d12b9ddd8451f61a7",
+    "name": "Men Faceless Mannequin in Beige Polo Outfit pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjgtto_80ea01.png",
+    "imageFilename": "img_mxsjgtto_80ea01.png",
+    "prompt": "Pose a standing figure with arms crossed in front of the chest, shoulders relaxed. The head should be facing forward, maintaining a neutral expression. Ensure the t-shirt is fully visible, with the lower half of the body framed from the waist down, showcasing the pants and shoes. The background should be simple and unobtrusive to emphasize the garment.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c27a12b9ddd8451f61b1",
+    "name": "Men Mannequin Checking His Watch pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjh3b5_28fa6a.png",
+    "imageFilename": "img_mxsjh3b5_28fa6a.png",
+    "prompt": "Pose a mannequin standing upright with a slight lean to one side. One hand is placed on the hip while the other is raised, looking at a watch. The head is turned slightly downward, facing the raised hand. Ensure the t-shirt is fully visible, with a clear view of the neckline and sleeves. Frame the shot to capture the mannequin from the waist up, allowing for a clean background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c28112b9ddd8451f61b6",
+    "name": "Men Minimalist Beige Casual Business Mannequin-5 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e5",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjh7yn_abc6e3.png",
+    "imageFilename": "img_mxsjh7yn_abc6e3.png",
+    "prompt": "Pose a model standing with one leg slightly forward, weight shifted onto the back leg. Position the arms relaxed, with one hand resting in the pocket and the other hand slightly bent at the elbow, relaxed at the side. The head should be turned slightly to the side, looking forward. Ensure the blazer is fully visible, with the shirt underneath peeking out at the neckline. Frame the shot to capture the model from mid-thigh up, allowing for a clear view of the blazer and overall silhouette.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c28a12b9ddd8451f61bb",
+    "name": "Men Minimalist Mannequin on Wooden Stool pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjhezo_e73357.png",
+    "imageFilename": "img_mxsjhezo_e73357.png",
+    "prompt": "Pose a seated figure on a stool with legs crossed at the ankles. Position the hands resting on the knees, fingers interlaced. Tilt the head slightly forward, maintaining a neutral expression. Ensure the t-shirt is fully visible, with the collar and sleeves clearly defined. Frame the shot to capture the upper body and legs, focusing on the garment's fit and style.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c29112b9ddd8451f61c0",
+    "name": "Men Monochrome Beige Mannequin with Briefcase pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e5",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjhkpj_f6b8ff.png",
+    "imageFilename": "img_mxsjhkpj_f6b8ff.png",
+    "prompt": "Pose the model in a confident walking stance, with the left leg slightly forward and the right leg trailing behind. Position the left arm relaxed at the side, holding a bag, while the right arm is slightly bent at the elbow, relaxed. Direct the head forward, maintaining a neutral gaze. Ensure the blazer is fully visible, framing the model from the waist up to highlight the garment's structure and fit.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c29712b9ddd8451f61c9",
+    "name": "Men Relaxed Beige Mannequin Against Cube pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjhqc5_29d2bd.png",
+    "imageFilename": "img_mxsjhqc5_29d2bd.png",
+    "prompt": "Pose the model seated on a low platform with one leg bent and the other extended. Position one arm resting casually on the platform while the other arm is relaxed, with the hand resting on the bent knee. Angle the head slightly to one side, creating a relaxed and approachable demeanor. Ensure the t-shirt is fully visible, with the model facing slightly towards the camera for a dynamic yet casual look. Frame the shot to capture the upper body and legs, focusing on the garment's fit and style.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c29f12b9ddd8451f61ce",
+    "name": "Men Relaxed Beige Polo Outfit Mannequin pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjhvae_5e9b6a.png",
+    "imageFilename": "img_mxsjhvae_5e9b6a.png",
+    "prompt": "Pose the model in a relaxed stance with one leg slightly forward, weight shifted onto the back leg. Position one hand on the hip and the other holding a garment draped over the shoulder. Tilt the head slightly to one side, looking towards the camera. Ensure the t-shirt is clearly visible, with the model framed from mid-thigh up to the head, centered in the image.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2a512b9ddd8451f61d3",
+    "name": "Men Relaxed Mannequin in Beige Outfit pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsji140_99431c.png",
+    "imageFilename": "img_mxsji140_99431c.png",
+    "prompt": "Pose a mannequin with one leg crossed over the other, resting one foot on the base of a pedestal. Position the left hand on the pedestal for support, while the right hand is relaxed at the side. Tilt the head slightly to the right, creating a casual yet confident stance. Ensure the t-shirt is fully visible, with the upper body facing slightly toward the camera for a dynamic angle. Frame the shot to include the mannequin from mid-thigh up, focusing on the garment and pose.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2ab12b9ddd8451f61d8",
+    "name": "Men Relaxed Mannequin in Cream Outfit pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsji5fb_f5942e.png",
+    "imageFilename": "img_mxsji5fb_f5942e.png",
+    "prompt": "Pose the model seated on the ground with one leg bent and the other extended, leaning slightly back on one hand. Position the opposite arm relaxed on the bent knee, with the hand open. The head should be turned slightly to the side, looking towards the camera. Ensure the t-shirt is clearly visible, with the upper body facing forward. Frame the shot to capture the model from the waist up, emphasizing the garment and pose.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2ae12b9ddd8451f61de",
+    "name": "Women 1 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d9",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsji946_1e5f1f.png",
+    "imageFilename": "img_mxsji946_1e5f1f.png",
+    "prompt": "Pose a seated figure in a chair with legs crossed at the ankles. The left arm rests casually on the chair's armrest, while the right arm is placed elegantly on the left knee. The head is turned slightly to the right, showcasing a confident yet relaxed demeanor. Ensure the outfit is fully visible, emphasizing the formal attire, and frame the shot to capture the upper body and legs, maintaining a clean background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2b112b9ddd8451f61e7",
+    "name": "Women 10 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e5",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjibh0_3ddaa0.png",
+    "imageFilename": "img_mxsjibh0_3ddaa0.png",
+    "prompt": "Pose with one leg slightly forward, hands placed casually in pockets. Keep the head facing slightly to the side for a confident look. Ensure the blazer is fully visible, framing the upper body and legs from mid-thigh up, with a neutral background to emphasize the outfit.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2b612b9ddd8451f61ec",
+    "name": "Women 11 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjie4d_b98558.png",
+    "imageFilename": "img_mxsjie4d_b98558.png",
+    "prompt": "Pose the model walking gracefully, with one leg slightly forward. Position the left hand gently holding the pallu of the saree, while the right hand rests elegantly at the side. Tilt the head slightly to the right, with a soft smile, and ensure the gaze is directed forward. Frame the shot to capture the full length of the saree, allowing the drape to flow naturally, while keeping the background softly blurred to emphasize the model.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2bd12b9ddd8451f61f1",
+    "name": "Women 12 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjiiww_399ce9.png",
+    "imageFilename": "img_mxsjiiww_399ce9.png",
+    "prompt": "Pose Direction: Stand in profile with the body slightly turned to the side, showcasing the drape of the saree. One arm is bent at the elbow, with the hand resting gently on the waist, while the other arm hangs naturally by the side. The head is turned slightly towards the camera, with a soft smile. Ensure the saree's embellishments are visible, and frame the shot to include the upper body and part of the saree, focusing on the elegance of the pose.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2c612b9ddd8451f61f6",
+    "name": "Women 13 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjipfl_186adf.png",
+    "imageFilename": "img_mxsjipfl_186adf.png",
+    "prompt": "Pose the model in a graceful stance, with one leg slightly forward to create a dynamic silhouette. Position the left hand on the hip while the right hand gently holds the drape of the saree near the shoulder, showcasing the fabric's flow. Tilt the head slightly to the right, with a soft smile, and ensure the gaze is directed slightly upward. Frame the shot to capture the full length of the saree, emphasizing the intricate details while maintaining a soft, neutral background to enhance the garment's elegance.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2cc12b9ddd8451f61fb",
+    "name": "Women 14 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjiv8r_74f577.png",
+    "imageFilename": "img_mxsjiv8r_74f577.png",
+    "prompt": "Pose the model standing slightly angled to the left, with the left foot forward. The right hand rests gently on the hip, while the left hand holds the pallu of the saree draped over the shoulder. The head is turned slightly to the right, with a soft smile. Ensure the saree's embellishments are clearly visible, and frame the shot from the waist up to highlight the garment and pose.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2d312b9ddd8451f6204",
+    "name": "Women 15 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjizxe_78cf5f.png",
+    "imageFilename": "img_mxsjizxe_78cf5f.png",
+    "prompt": "Pose the model standing with a slight shift of weight to one leg, creating a relaxed yet elegant stance. Position the arms gently crossed at the waist, with one hand lightly holding the saree drape. The head should be turned slightly to one side, with a soft smile, maintaining eye contact with the camera. Ensure the saree is fully visible, showcasing its draping and embellishments. Frame the shot from mid-thigh up to capture the garment details and the model's expression.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2d712b9ddd8451f6209",
+    "name": "Women 2 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjj44u_d51720.png",
+    "imageFilename": "img_mxsjj44u_d51720.png",
+    "prompt": "Pose the model with one leg crossed in front of the other, leaning slightly against a vertical surface with one arm resting on it. The opposite hand should be placed on the hip. The head should be turned slightly to one side, creating a relaxed yet confident expression. Ensure the shirt is fully visible, highlighting its details, while maintaining a mid-shot framing that captures the waist up.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2d912b9ddd8451f620e",
+    "name": "Women 3 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjj6i4_f5c574.png",
+    "imageFilename": "img_mxsjj6i4_f5c574.png",
+    "prompt": "Pose the model standing with one leg slightly forward, weight shifted onto the back leg. Position the arms relaxed at the sides, with one hand gently resting on the hip. The head should be turned slightly to one side, creating a soft angle. Ensure the shirt is fully visible, with the collar and buttons clearly displayed. Frame the shot from the waist up to emphasize the shirt and maintain a neutral background for focus.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2dd12b9ddd8451f6213",
+    "name": "Women 4 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjj8no_c30568.png",
+    "imageFilename": "img_mxsjj8no_c30568.png",
+    "prompt": "Pose the model in a confident walking stance, with one leg slightly forward. Position the arms relaxed at the sides, with one hand gently resting on the hip. Tilt the head slightly to one side, looking forward. Ensure the shirt is fully visible, with the collar and sleeves accentuated. Frame the shot to capture the model from mid-thigh up, focusing on the upper body and face.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2e012b9ddd8451f6218",
+    "name": "Women 5 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjbbc_e0a16a.png",
+    "imageFilename": "img_mxsjjbbc_e0a16a.png",
+    "prompt": "Pose the model standing with one leg slightly forward, creating a relaxed yet confident stance. Position the left hand on the hip while the right arm is bent at the elbow, with the hand resting near the waist. The head should be turned slightly to the right, with a neutral expression. Ensure the shirt is fully visible, with the collar and sleeves clearly defined. Frame the shot to include the model from the waist up, focusing on the shirt and upper body.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2e312b9ddd8451f621d",
+    "name": "Women 6 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjdte_1e6e19.png",
+    "imageFilename": "img_mxsjjdte_1e6e19.png",
+    "prompt": "Pose the model standing straight with feet together, arms relaxed at the sides. The head should be facing forward, with a neutral expression. Ensure the shirt is fully visible, highlighting the collar and sleeves, while the pants are also clearly displayed. Frame the shot to capture the full body from head to toe, maintaining a clean background for emphasis on the outfit.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2e512b9ddd8451f6222",
+    "name": "Women 7 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjftd_04662d.png",
+    "imageFilename": "img_mxsjjftd_04662d.png",
+    "prompt": "Pose the model with one leg slightly forward, creating a relaxed stance. Position one hand near the chin, with fingers gently touching the face, while the other arm rests comfortably at the side. Tilt the head slightly to one side, maintaining a neutral expression. Ensure the shirt is fully visible, with the focus on the upper body, and frame the shot to capture the model from mid-thigh up.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2e812b9ddd8451f6227",
+    "name": "Women 8 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14eb",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjhte_2b4fc4.png",
+    "imageFilename": "img_mxsjjhte_2b4fc4.png",
+    "prompt": "Pose the model standing straight with feet together, arms gently crossed at the waist, and hands resting lightly on the arms. The head should be facing forward with a slight tilt to add elegance. Ensure the full length of the dress is visible, with the hem gracefully flowing to the floor. Frame the shot to capture the model from the waist up, emphasizing the neckline and the flow of the dress.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2eb12b9ddd8451f622d",
+    "name": "Women 9 pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjk7p_da440d.png",
+    "imageFilename": "img_mxsjjk7p_da440d.png",
+    "prompt": "Pose the model standing straight with a slight twist at the waist to the left. Position the left hand on the hip and the right hand gently holding the drape of the saree at the waist. The head should be turned slightly to the right, creating a graceful neck line. Ensure the saree's pleats and drape are fully visible, with the framing capturing the full length of the garment from head to toe.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2f112b9ddd8451f6236",
+    "name": "Women Champagne Saree Gown Studio Render-1 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14eb",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjmzy_1997c7.png",
+    "imageFilename": "img_mxsjjmzy_1997c7.png",
+    "prompt": "Pose the subject standing upright with a slight twist to the left, showcasing the drape of the garment. Position the left arm bent at the elbow, with the hand resting gently on the waist, while the right arm is relaxed and slightly extended, allowing the fabric to flow. The head should be turned slightly to the right, creating a graceful line. Ensure the full length of the garment is visible, framed from mid-thigh to above the head, emphasizing the elegant silhouette.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2f712b9ddd8451f623b",
+    "name": "Women Elegant Ivory Saree Gown Mannequin-2 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14eb",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjs0u_cac9a4.png",
+    "imageFilename": "img_mxsjjs0u_cac9a4.png",
+    "prompt": "Pose a mannequin in a graceful stance, with the left arm extended outward and slightly bent at the elbow, showcasing the garment's drape. The right arm should be positioned closer to the body, with the hand gently resting on the waist. The head should be turned slightly to the right, creating a soft profile. Ensure the full length of the dress is visible, with the fabric flowing elegantly to the ground. Frame the image to capture the entire outfit, emphasizing the intricate details of the garment.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c2fe12b9ddd8451f6240",
+    "name": "Women Ivory Saree-Inspired Gown Mannequin-3 pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14eb",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsjjwqm_eb9f23.png",
+    "imageFilename": "img_mxsjjwqm_eb9f23.png",
+    "prompt": "Pose the model in a graceful standing position, with the left leg slightly forward to create a gentle curve. Position the arms with both hands clasped together at waist level, showcasing the garment's draping. Tilt the head slightly to the right, maintaining a soft gaze forward. Ensure the full length of the dress is visible, with the fabric elegantly flowing down to the floor, while framing the upper body and dress details prominently.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c6391dc87adb55288ec0",
+    "name": "Men Kurta Standing pose",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d8",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsk1njp_e77f91.png",
+    "imageFilename": "img_mxsk1njp_e77f91.png",
+    "prompt": "Pose the model in a confident walking stance, with one foot forward and the other slightly back. Keep the arms relaxed at the sides, with the hands open. Position the head facing slightly forward, maintaining a neutral expression. Ensure the kurta is fully visible, with the hem falling just above the knees. Frame the shot from the waist up to capture the garment's details and the model's posture.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24c63f1dc87adb55288ec5",
+    "name": "Men Trousers Standing pose",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e8",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsk1sey_3b11e9.png",
+    "imageFilename": "img_mxsk1sey_3b11e9.png",
+    "prompt": "Pose the model with one leg crossed in front of the other, resting the foot on the ankle of the opposite leg. Position the hands with one resting on a pedestal and the other relaxed at the side. Tilt the head slightly to the side, facing forward. Ensure the trousers are fully visible, with the model framed from mid-thigh up to the head, capturing the full silhouette.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff498867",
+    "name": "Lehenga Female Full-Length Mannequin Pose",
+    "targetGender": "FEMALE",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d7",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlhzi_c2d03e.png",
+    "imageFilename": "img_mxsrlhzi_c2d03e.png",
+    "prompt": "Stand in a graceful three-quarter pose with one foot slightly forward. Hold one edge of the dupatta gently at hip level with one hand; keep the other arm relaxed beside the body. Keep the face featureless and neutral. Show the complete lehenga silhouette and hem from head to shoes, centered with hands and feet fully visible against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff498868",
+    "name": "Western Outfit Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14da",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrli0p_b4d73e.png",
+    "imageFilename": "img_mxsrli0p_b4d73e.png",
+    "prompt": "Stand in a relaxed three-quarter stance with one foot slightly forward. Rest one hand lightly at the hip and let the other arm hang naturally with a small gap from the torso. Keep the face featureless and neutral. Show the entire outfit and mannequin from head to shoes, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff498869",
+    "name": "Normal Outfit Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14db",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrli1d_c47717.png",
+    "imageFilename": "img_mxsrli1d_c47717.png",
+    "prompt": "Stand naturally facing forward with feet comfortably apart and weight resting slightly on one leg. Keep both arms relaxed at the sides and hands visible. Keep the face featureless and neutral. Show the complete outfit from head to shoes with clear margins and no cropping against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff49886d",
+    "name": "Hoodie Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e3",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlu5m_533fa1.png",
+    "imageFilename": "img_mxsrlu5m_533fa1.png",
+    "prompt": "Stand casually with one foot slightly forward and both hands lightly placed in the trouser side pockets, elbows separated from the torso. Keep the hoodie front unobstructed and hood down. Keep the face featureless and neutral. Show the full mannequin from head to shoes, centered with no cropping against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff49886e",
+    "name": "Jacket Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e4",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlu65_988e2c.png",
+    "imageFilename": "img_mxsrlu65_988e2c.png",
+    "prompt": "Stand confidently in a three-quarter pose. Touch one jacket cuff lightly with one hand while keeping the jacket front visible; let the opposite arm hang naturally with a gap from the body. Put one foot slightly forward. Keep the face featureless and neutral. Show the entire figure from head to shoes, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff49886c",
+    "name": "Sweater Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e2",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrli56_914c2a.png",
+    "imageFilename": "img_mxsrli56_914c2a.png",
+    "prompt": "Stand in a relaxed confident pose with the body slightly angled. Bend one forearm softly across the lower waist without covering the sweater chest; let the other hand rest beside the hip. Keep the face featureless and neutral. Show the complete outfit from head to shoes with the sweater front and sleeves clear, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff49886f",
+    "name": "Coat Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e6",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlu6z_317d2c.png",
+    "imageFilename": "img_mxsrlu6z_317d2c.png",
+    "prompt": "Stand upright facing mostly forward with one foot slightly ahead. Hold one coat lapel gently near the chest without covering the coat front; let the other arm rest at the side. Keep the face featureless and neutral. Show the full coat hem and complete figure from head to shoes with margin, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff49886a",
+    "name": "Blouse Female Full-Length Mannequin Pose",
+    "targetGender": "FEMALE",
+    "clothCategoryId": "6b23c03941cd1d4d132b14de",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrli2d_e6a707.png",
+    "imageFilename": "img_mxsrli2d_e6a707.png",
+    "prompt": "Stand in a gentle three-quarter pose. Bend one forearm softly with the hand resting near the waist without covering the blouse front; leave the other arm relaxed at the side. Keep the face featureless and neutral. Show the blouse, sleeves, full figure and shoes clearly, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff498872",
+    "name": "Shorts Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14ea",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlu8r_42606d.png",
+    "imageFilename": "img_mxsrlu8r_42606d.png",
+    "prompt": "Stand in a casual balanced pose with feet comfortably apart. Place one hand lightly near the waistband without covering the shorts front; let the other arm relax at the side. Keep the face featureless and neutral. Show both legs and the complete figure from head to shoes, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff498870",
+    "name": "Jeans Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e7",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlu7o_6a4ef9.png",
+    "imageFilename": "img_mxsrlu7o_6a4ef9.png",
+    "prompt": "Stand naturally with hips and shoulders slightly angled and one foot half a step forward. Rest one hand near the front pocket without covering it; keep the other arm relaxed beside the leg. Keep the face featureless and neutral. Clearly show the waistband, both separated legs and shoes; frame the entire figure from head to shoes, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff498871",
+    "name": "Skirt Female Full-Length Mannequin Pose",
+    "targetGender": "FEMALE",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e9",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrlu88_b0cf00.png",
+    "imageFilename": "img_mxsrlu88_b0cf00.png",
+    "prompt": "Stand gracefully with one leg slightly forward. Rest one hand lightly at the waist and let the other arm hang beside the body, keeping the skirt silhouette unobstructed. Keep the face featureless and neutral. Show the full skirt length, legs and shoes from head to toe, centered with margin and no cropping against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f8129a57c513ff49886b",
+    "name": "Top Unisex Full-Length Mannequin Pose",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e1",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrli48_c3e23b.png",
+    "imageFilename": "img_mxsrli48_c3e23b.png",
+    "prompt": "Stand in a relaxed three-quarter stance with one foot forward. Bend one arm with the hand resting at the hip, leaving the top front unobstructed; let the other arm rest naturally beside the body. Keep the face featureless and neutral. Show the full figure from head to shoes, centered with hands and feet visible against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f92b3b9636c0a7300253",
+    "name": "Kurta Female Full-Length Mannequin Pose",
+    "targetGender": "FEMALE",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d8",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrshzc_09b443.png",
+    "imageFilename": "img_mxsrshzc_09b443.png",
+    "prompt": "Stand in a relaxed upright three-quarter stance with one foot slightly forward. Let both arms rest naturally at the sides, keeping the front and side silhouette of the kurta clear. Keep the face featureless and neutral. Show the complete kurta length, trousers, and shoes from head to toe, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f92b3b9636c0a7300254",
+    "name": "Shirt Male Full-Length Mannequin Pose",
+    "targetGender": "MALE",
+    "clothCategoryId": "6b23c03941cd1d4d132b14df",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrsi07_493e03.png",
+    "imageFilename": "img_mxsrsi07_493e03.png",
+    "prompt": "Stand confidently with shoulders gently angled and one foot slightly forward. Rest one hand lightly near the trouser pocket without covering the shirt front; keep the other arm relaxed at the side. Keep the face featureless and neutral. Show the entire figure from head to shoes, centered with hands and feet visible against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f92b3b9636c0a7300256",
+    "name": "Trousers Female Full-Length Mannequin Pose",
+    "targetGender": "FEMALE",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e8",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrsi27_2fd211.png",
+    "imageFilename": "img_mxsrsi27_2fd211.png",
+    "prompt": "Stand confidently with one foot slightly forward. Rest one hand lightly at the hip without covering the waistband; keep the opposite arm relaxed beside the body. Keep the face featureless and neutral. Clearly show the waist, both trouser legs, and shoes; frame the full figure from head to toe, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f92b3b9636c0a7300257",
+    "name": "Formal Outfit Male Full-Length Mannequin Pose",
+    "targetGender": "MALE",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14d9",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrsi2q_9b4b0b.png",
+    "imageFilename": "img_mxsrsi2q_9b4b0b.png",
+    "prompt": "Stand in a composed professional three-quarter stance with feet naturally staggered. Let one arm hang relaxed and lightly touch the jacket button area with the other hand without hiding the suit front. Keep the face featureless and neutral. Show the full formal outfit, trousers, and shoes from head to toe, centered with clear margin against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24f92b3b9636c0a7300255",
+    "name": "T-shirt Female Full-Length Mannequin Pose",
+    "targetGender": "FEMALE",
+    "clothCategoryId": "6b23c03941cd1d4d132b14e0",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxsrsi15_1e48b9.png",
+    "imageFilename": "img_mxsrsi15_1e48b9.png",
+    "prompt": "Stand in a relaxed three-quarter pose with one foot half a step forward. Place one hand at the hip without covering the shirt front; let the other arm hang naturally. Keep the face featureless and neutral. Show the complete mannequin from head to shoes with the T-shirt front, sleeves, hands, and feet visible, centered and uncropped against a soft neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24faf202ccd9c6468cabb2",
+    "name": "Normal Fallback Mannequin Pose - Hand at Hip",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14db",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxss2e93_762eeb.png",
+    "imageFilename": "img_mxss2e93_762eeb.png",
+    "prompt": "Stand in a relaxed three-quarter stance with one foot slightly forward. Rest one hand lightly at the hip and let the other arm hang naturally with a small gap from the torso. Keep the mannequin face featureless and neutral. Show the complete person and outfit from head to shoes, centered with generous margin; keep hands and feet visible and do not crop. Use a plain neutral studio background.",
+    "clothCategoryIds": []
+  },
+  {
+    "_id": "6b24faf202ccd9c6468cabb3",
+    "name": "Normal Fallback Mannequin Pose - Hands Loosely Clasped",
+    "targetGender": "UNISEX",
+    "clothCategoryId": "6b23bfea41cd1d4d132b14db",
+    "imageUrl": "https://api.arangtik.com/uploads/img_mxss2e9z_5f2dbf.png",
+    "imageFilename": "img_mxss2e9z_5f2dbf.png",
+    "prompt": "Stand calmly facing mostly forward with one foot crossed gently in front of the other. Bend both forearms softly and loosely clasp the hands at lower-waist level without hiding the torso. Keep the mannequin face featureless and neutral. Show the entire person and outfit from head to shoes, centered with generous margin; keep elbows, hands, and shoes visible and do not crop. Use a plain neutral studio background.",
+    "clothCategoryIds": []
+  }
+]

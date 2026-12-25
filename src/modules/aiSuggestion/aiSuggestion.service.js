@@ -1,6 +1,6 @@
 const AiSuggestion = require('./aiSuggestion.model');
 const AiLook = require('../aiStylist/aiLook.model');
-const { mapEventToPythonOccasion } = require('../aiStylist/aiStylist.service');
+const { mapEventToPythonOccasion, resolvePoseCategory } = require('../aiStylist/aiStylist.service');
 const User = require('../auth/user.model');
 const Wardrobe = require('../wardrobe/wardrobe.model');
 const WardrobeItem = require('../wardrobe/wardrobeItem.model');
@@ -9,6 +9,8 @@ const ApiError = require('../../utils/apiError');
 const coinService = require('../subscription/coins/coin.service');
 const redisConfig = require('../../config/redis.config');
 const { enqueueAiSuggestionJob } = require('../../queues/aiSuggestion/aiSuggestion.queue');
+const poseService = require('../admin/pose/adminPose.service');
+const clothCategoryService = require('../admin/clothCategory/clothCategory.service');
 const {
   classifyGarmentSlot,
   getPrimaryImageUrl,
@@ -445,6 +447,7 @@ const resolveUpdatedSelection = async (userId, suggestion, overrides = {}) => {
       matchScore,
     },
     garmentUrls,
+    garments,
   };
 };
 
@@ -479,109 +482,195 @@ const generateSuggestionLook = async (userId, suggestionId, payload = {}) => {
     throw new ApiError(503, 'Image generation queue is temporarily unavailable. Please try again shortly.');
   }
 
-  // Cross-queue concurrency guard across both AiLook and AiSuggestion
-  const [activeLook, activeSuggestion] = await Promise.all([
-    AiLook.findOne({
-      userId,
-      isDeleted: { $ne: true },
-      status: { $in: ['PENDING', 'PROCESSING'] },
-    }).select('_id'),
-    AiSuggestion.findOne({
-      userId,
-      _id: { $ne: suggestionId },
-      isDeleted: { $ne: true },
-      status: { $in: ['PENDING', 'PROCESSING'] },
-    }).select('_id'),
-  ]);
+  const incomingKey = payload?.idempotencyKey ? String(payload.idempotencyKey).trim() : '';
+  let previousStatusForCleanup = null;
+  let generationAttemptForCleanup = null;
 
-  if (activeLook || activeSuggestion) {
-    throw new ApiError(409, 'Another AI look is already being generated. Please wait for it to finish.');
-  }
-
-  const existing = await AiSuggestion.findOne({
-    _id: suggestionId,
-    userId,
-    isDeleted: { $ne: true },
-  });
-  if (!existing) {
-    throw new ApiError(404, 'AI suggestion not found');
-  }
-  if (!['SUGGESTED', 'FAILED'].includes(existing.status)) {
-    throw new ApiError(409, `Suggestion is already ${existing.status.toLowerCase()}`);
-  }
-
-  const { avatarUrl } = await resolveProfileAvatar(userId);
-  const { selectionFields, garmentUrls } = await resolveUpdatedSelection(userId, existing, payload);
-  const previousStatus = existing.status;
-
-  // Atomic state transition prevents double-tap race conditions and removes draft TTL
-  const locked = await AiSuggestion.findOneAndUpdate(
-    {
+  let lockResult;
+  try {
+    lockResult = await poseService.withUserPoseSelectionLock(userId, async ({ assertOwnership }) => {
+    const existing = await AiSuggestion.findOne({
       _id: suggestionId,
       userId,
       isDeleted: { $ne: true },
-      status: { $in: ['SUGGESTED', 'FAILED'] },
-    },
-    {
-      $set: {
-        ...selectionFields,
-        avatarUrl,
-        status: 'PENDING',
-        errorMessage: '',
+    });
+    if (!existing) {
+      throw new ApiError(404, 'AI suggestion not found');
+    }
+    if (incomingKey && existing.idempotencyKey === incomingKey && ['PENDING', 'PROCESSING', 'COMPLETED'].includes(existing.status)) {
+      return {
+        idempotentReturn: {
+          suggestionId: existing._id,
+          status: existing.status,
+          poseId: existing.poseId || null,
+          idempotent: true,
+        },
+      };
+    }
+
+    // Cross-queue concurrency guard across both AiLook and AiSuggestion
+    const [activeLook, activeSuggestion] = await Promise.all([
+      AiLook.findOne({
+        userId,
+        isDeleted: { $ne: true },
+        status: { $in: ['PENDING', 'PROCESSING'] },
+      }).select('_id'),
+      AiSuggestion.findOne({
+        userId,
+        _id: { $ne: suggestionId },
+        isDeleted: { $ne: true },
+        status: { $in: ['PENDING', 'PROCESSING'] },
+      }).select('_id'),
+    ]);
+
+    if (activeLook || activeSuggestion) {
+      throw new ApiError(409, 'Another AI look is already being generated. Please wait for it to finish.');
+    }
+
+    if (!['SUGGESTED', 'FAILED'].includes(existing.status)) {
+      throw new ApiError(409, `Suggestion is already ${existing.status.toLowerCase()}`);
+    }
+    previousStatusForCleanup = existing.status;
+    generationAttemptForCleanup = (existing.generationAttempt || 0) + 1;
+
+    const { avatarUrl, userGender } = await resolveProfileAvatar(userId);
+    const { selectionFields, garmentUrls, garments } = await resolveUpdatedSelection(userId, existing, payload);
+    const previousStatus = existing.status;
+
+    const occasion = mapEventToPythonOccasion(existing.eventType);
+    const poseCategoryIds = [];
+    for (const garment of garments) {
+      if (garment.clothCategoryId) {
+        poseCategoryIds.push(garment.clothCategoryId);
+        continue;
+      }
+      const matchStatus = garment.attributes?.get?.('clothCategoryMatchStatus')
+        || garment.attributes?.clothCategoryMatchStatus || '';
+      if (matchStatus === 'UNMATCHED') continue;
+      const matched = await clothCategoryService.matchForGarment({
+        name: garment.name,
+        subCategory: garment.subCategory,
+        category: garment.category,
+        tags: garment.type ? [garment.type] : [],
+      });
+      if (matched?._id) poseCategoryIds.push(matched._id);
+    }
+    const sameOutfitAsRetry = existing.status === 'FAILED'
+      && String(existing.topWearId || '') === String(selectionFields.topWearId || '')
+      && String(existing.bottomWearId || '') === String(selectionFields.bottomWearId || '')
+      && String(existing.outerwearId || '') === String(selectionFields.outerwearId || '');
+    const needsFullBody = Boolean(
+      selectionFields.bottomWearId
+      || garments.some((g) => ['FULL_BODY', 'ONE_PIECE'].includes(String(g.category || '').toUpperCase()))
+    );
+    const selectedPose = await poseService.chooseForOutfit({
+      userId,
+      clothCategoryIds: poseCategoryIds,
+      garments,
+      legacyCategory: resolvePoseCategory(garments),
+      targetGender: userGender,
+      occasion,
+      needsFullBody,
+      existingPoseId: sameOutfitAsRetry ? existing.poseId : null,
+    });
+
+    // Atomic state transition prevents double-tap race conditions and removes draft TTL
+    await assertOwnership();
+    const locked = await AiSuggestion.findOneAndUpdate(
+      {
+        _id: suggestionId,
+        userId,
+        isDeleted: { $ne: true },
+        status: { $in: ['SUGGESTED', 'FAILED'] },
       },
-      $unset: { expiresAt: '' },
-    },
-    { new: true }
-  );
+      {
+        $set: {
+          ...selectionFields,
+          avatarUrl,
+          poseId: selectedPose?._id || null,
+          poseSelection: selectedPose?._selectionMeta || undefined,
+          ...(incomingKey ? { idempotencyKey: incomingKey } : {}),
+          status: 'PENDING',
+          errorMessage: '',
+        },
+        $inc: { generationAttempt: 1 },
+        $unset: { expiresAt: '' },
+      },
+      { new: true }
+    );
 
-  if (!locked) {
-    throw new ApiError(409, 'Suggestion is already being processed');
-  }
+    if (!locked) {
+      throw new ApiError(409, 'Suggestion is already being processed');
+    }
+    await assertOwnership();
 
-  let charge;
-  try {
-    charge = await coinService.chargeAction(userId, {
-      action: 'tryOnImage',
-      referenceId: String(locked._id),
-      metadata: { suggestionId: String(locked._id) },
+      return { locked, previousStatus, garmentUrls, occasion, selectedPose, generationAttempt: generationAttemptForCleanup };
     });
   } catch (err) {
-    await AiSuggestion.findByIdAndUpdate(locked._id, { $set: { status: previousStatus } });
+    if (generationAttemptForCleanup !== null && previousStatusForCleanup) {
+      await AiSuggestion.findOneAndUpdate(
+        { _id: suggestionId, userId, status: 'PENDING', generationAttempt: generationAttemptForCleanup },
+        { $set: { status: previousStatusForCleanup } }
+      ).catch(() => {});
+    }
     throw err;
   }
 
-  const occasion = mapEventToPythonOccasion(locked.eventType);
+  if (lockResult.idempotentReturn) {
+    return lockResult.idempotentReturn;
+  }
 
-  let job;
+  const { locked, previousStatus, garmentUrls, occasion, selectedPose, generationAttempt } = lockResult;
+
+  let charge;
+  let jobEnqueued = false;
   try {
-    job = await enqueueAiSuggestionJob({
-      suggestionId: locked._id.toString(),
-      userId: userId.toString(),
-      avatarUrl: locked.avatarUrl,
-      garmentUrls,
-      occasion,
-      maxCombinations: 1,
-    });
+    return await poseService.withUserPoseSelectionLock(userId, async ({ assertOwnership }) => {
+      await assertOwnership();
+      charge = await coinService.chargeAction(userId, {
+        action: 'tryOnImage',
+        referenceId: String(locked._id),
+        metadata: { suggestionId: String(locked._id), generationAttempt },
+      });
+      await assertOwnership();
 
+      const job = await enqueueAiSuggestionJob({
+        suggestionId: locked._id.toString(),
+        generationAttempt,
+        userId: userId.toString(),
+        avatarUrl: locked.avatarUrl,
+        garmentUrls,
+        occasion,
+        maxCombinations: 1,
+        poseUrl: selectedPose?.imageUrl || '',
+        posePrompt: selectedPose?.prompt || '',
+      });
+      jobEnqueued = true;
+      await assertOwnership();
+      await AiSuggestion.findOneAndUpdate(
+        { _id: locked._id, userId, status: 'PENDING' },
+        { $set: { bullmqJobId: job.id ? String(job.id) : '' } }
+      );
+      return { suggestionId: locked._id, status: locked.status };
+    });
   } catch (err) {
+    if (jobEnqueued) throw err;
     if (charge?.debitedAmount) {
       await coinService.creditCoins(userId, {
         amount: charge.debitedAmount,
         reason: 'Refund: try-on job could not be queued',
         referenceId: String(locked._id),
         metadata: { action: 'tryOnImage', suggestionId: String(locked._id), refund: true },
+        idempotencyKey: `ai-suggestion-refund:${locked._id}:${generationAttempt}`,
       });
     }
     await AiSuggestion.findByIdAndUpdate(locked._id, {
-      $set: { status: 'FAILED', errorMessage: err.message || 'Failed to enqueue try-on job' },
+      $set: { status: charge ? 'FAILED' : previousStatus, errorMessage: charge ? (err.message || 'Failed to enqueue try-on job') : '' },
     });
+    if (err instanceof ApiError) throw err;
+    if (Number.isInteger(err?.statusCode)) throw new ApiError(err.statusCode, err.message || 'Unable to generate the AI look');
     throw new ApiError(503, 'Failed to enqueue image generation job. Please try again.');
   }
-
-  locked.bullmqJobId = job.id ? String(job.id) : '';
-  await locked.save();
-
-  return { suggestionId: locked._id, status: locked.status };
 };
 
 /**

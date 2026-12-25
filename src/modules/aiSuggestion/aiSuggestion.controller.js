@@ -34,10 +34,14 @@ const updateSelection = asyncHandler(async (req, res) => {
 });
 
 const generateLook = asyncHandler(async (req, res) => {
+  const idempotencyKey = (req.get?.('idempotency-key') || req.headers?.['idempotency-key'] || req.body?.idempotencyKey || '').trim() || undefined;
   const result = await aiSuggestionService.generateSuggestionLook(
     req.user.id || req.user._id,
     req.params.id,
-    req.body
+    {
+      ...req.body,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    }
   );
   return ApiResponse.success(res, result, 'AI suggestion try-on generation started', 202);
 });
