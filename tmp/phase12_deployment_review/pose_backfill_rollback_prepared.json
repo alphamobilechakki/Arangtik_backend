@@ -1,0 +1,1832 @@
+{
+  "preparedOnly": true,
+  "createdAt": "2026-12-25T07:15:29.096Z",
+  "totalPoses": 53,
+  "entries": [
+    {
+      "poseId": "6b23d8c712b9ddd8451d9bac",
+      "name": "Men Beige Polo Mannequin Outfit pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c25212b9ddd8451f618f",
+      "name": "Men Casual Beige Mannequin Outfit pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c25812b9ddd8451f6198",
+      "name": "Men Faceless Man in Thoughtful Beige Pose pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "seated",
+        "requiredProp": "pedestal"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c25f12b9ddd8451f619d",
+      "name": "Men Faceless Mannequin in Beige Armchair pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "seated",
+        "requiredProp": "chair"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c26612b9ddd8451f61a2",
+      "name": "Men Faceless Mannequin in Beige Outfit pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "full_body",
+        "postureType": "walking"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c26d12b9ddd8451f61a7",
+      "name": "Men Faceless Mannequin in Beige Polo Outfit pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c27a12b9ddd8451f61b1",
+      "name": "Men Mannequin Checking His Watch pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c28112b9ddd8451f61b6",
+      "name": "Men Minimalist Beige Casual Business Mannequin-5 pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e5"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c28a12b9ddd8451f61bb",
+      "name": "Men Minimalist Mannequin on Wooden Stool pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "seated",
+        "requiredProp": "stool"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c29112b9ddd8451f61c0",
+      "name": "Men Monochrome Beige Mannequin with Briefcase pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e5"
+        ],
+        "framingType": "upper_body",
+        "postureType": "walking",
+        "requiredProp": "bag"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c29712b9ddd8451f61c9",
+      "name": "Men Relaxed Beige Mannequin Against Cube pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "seated",
+        "requiredProp": "pedestal"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c29f12b9ddd8451f61ce",
+      "name": "Men Relaxed Beige Polo Outfit Mannequin pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing",
+        "requiredProp": "drape"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2a512b9ddd8451f61d3",
+      "name": "Men Relaxed Mannequin in Beige Outfit pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing",
+        "requiredProp": "pedestal"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2ab12b9ddd8451f61d8",
+      "name": "Men Relaxed Mannequin in Cream Outfit pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "upper_body",
+        "postureType": "seated"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2ae12b9ddd8451f61de",
+      "name": "Women 1 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d9"
+        ],
+        "framingType": "upper_body",
+        "postureType": "seated",
+        "requiredProp": "chair"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2b112b9ddd8451f61e7",
+      "name": "Women 10 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e5"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2b612b9ddd8451f61ec",
+      "name": "Women 11 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d6"
+        ],
+        "framingType": "full_body",
+        "postureType": "walking",
+        "requiredProp": "drape"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2bd12b9ddd8451f61f1",
+      "name": "Women 12 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d6"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2c612b9ddd8451f61f6",
+      "name": "Women 13 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d6"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2cc12b9ddd8451f61fb",
+      "name": "Women 14 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d6"
+        ],
+        "framingType": "upper_body",
+        "postureType": "standing",
+        "requiredProp": "drape"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2d312b9ddd8451f6204",
+      "name": "Women 15 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d6"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing",
+        "requiredProp": "drape"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2d712b9ddd8451f6209",
+      "name": "Women 2 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "full_body",
+        "postureType": "leaning"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2d912b9ddd8451f620e",
+      "name": "Women 3 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "upper_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2dd12b9ddd8451f6213",
+      "name": "Women 4 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "walking"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2e012b9ddd8451f6218",
+      "name": "Women 5 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "upper_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2e312b9ddd8451f621d",
+      "name": "Women 6 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2e512b9ddd8451f6222",
+      "name": "Women 7 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "mid_thigh",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2e812b9ddd8451f6227",
+      "name": "Women 8 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14eb"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2eb12b9ddd8451f622d",
+      "name": "Women 9 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d6"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing",
+        "requiredProp": "drape"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2f112b9ddd8451f6236",
+      "name": "Women Champagne Saree Gown Studio Render-1 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14eb"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2f712b9ddd8451f623b",
+      "name": "Women Elegant Ivory Saree Gown Mannequin-2 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14eb"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c2fe12b9ddd8451f6240",
+      "name": "Women Ivory Saree-Inspired Gown Mannequin-3 pose",
+      "appliedValues": {
+        "targetGender": "FEMALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14eb"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c6391dc87adb55288ec0",
+      "name": "Men Kurta Standing pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d8"
+        ],
+        "framingType": "upper_body",
+        "postureType": "walking"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24c63f1dc87adb55288ec5",
+      "name": "Men Trousers Standing pose",
+      "appliedValues": {
+        "targetGender": "MALE",
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e8"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing",
+        "requiredProp": "pedestal"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "targetGender",
+          "clothCategoryIds",
+          "framingType",
+          "postureType",
+          "requiredProp"
+        ]
+      },
+      "preconditions": {
+        "targetGender": {
+          "$exists": false
+        },
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        },
+        "requiredProp": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff498867",
+      "name": "Lehenga Female Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d7"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff498868",
+      "name": "Western Outfit Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14da"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff49886d",
+      "name": "Hoodie Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e3"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff498872",
+      "name": "Shorts Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14ea"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff498871",
+      "name": "Skirt Female Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e9"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff498870",
+      "name": "Jeans Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e7"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff49886f",
+      "name": "Coat Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e6"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff49886e",
+      "name": "Jacket Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e4"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff49886c",
+      "name": "Sweater Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e2"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff49886b",
+      "name": "Top Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e1"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff49886a",
+      "name": "Blouse Female Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14de"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f8129a57c513ff498869",
+      "name": "Normal Outfit Unisex Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14db"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f92b3b9636c0a7300253",
+      "name": "Kurta Female Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d8"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f92b3b9636c0a7300254",
+      "name": "Shirt Male Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14df"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f92b3b9636c0a7300255",
+      "name": "T-shirt Female Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e0"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f92b3b9636c0a7300256",
+      "name": "Trousers Female Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23c03941cd1d4d132b14e8"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24f92b3b9636c0a7300257",
+      "name": "Formal Outfit Male Full-Length Mannequin Pose",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14d9"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24faf202ccd9c6468cabb2",
+      "name": "Normal Fallback Mannequin Pose - Hand at Hip",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14db"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    },
+    {
+      "poseId": "6b24faf202ccd9c6468cabb3",
+      "name": "Normal Fallback Mannequin Pose - Hands Loosely Clasped",
+      "appliedValues": {
+        "clothCategoryIds": [
+          "6b23bfea41cd1d4d132b14db"
+        ],
+        "framingType": "full_body",
+        "postureType": "standing"
+      },
+      "rollback": {
+        "previousValues": {},
+        "unsetOnRollback": [
+          "clothCategoryIds",
+          "framingType",
+          "postureType"
+        ]
+      },
+      "preconditions": {
+        "clothCategoryIds": {
+          "$exists": false
+        },
+        "framingType": {
+          "$exists": false
+        },
+        "postureType": {
+          "$exists": false
+        }
+      }
+    }
+  ]
+}
