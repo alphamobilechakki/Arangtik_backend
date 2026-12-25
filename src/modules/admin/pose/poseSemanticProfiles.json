@@ -1,0 +1,2871 @@
+{
+  "profileVersion": 1,
+  "handSideConvention": "subject anatomical left/right; null means unsupported by available evidence",
+  "semanticStyleVocabulary": [
+    "arm_across_waist",
+    "arms_crossed",
+    "arms_down",
+    "carrying_prop",
+    "checking_watch",
+    "garment_adjustment",
+    "hand_at_hip",
+    "hand_near_pocket",
+    "hand_near_waist",
+    "hand_to_face",
+    "handling_drape",
+    "hands_clasped",
+    "hands_in_pockets",
+    "hands_on_knees",
+    "one_hand_in_pocket",
+    "supporting_surface"
+  ],
+  "profiles": {
+    "6b23d8c712b9ddd8451d9bac": {
+      "profileVersion": 1,
+      "poseId": "6b23d8c712b9ddd8451d9bac",
+      "imageFilename": "img_mxrjutou_2e4173.png",
+      "imageSha256": "87a72472b5481b6d80231987f588529b974f4073759d26713f955c2b13217234",
+      "promptSha256": "5ffa03d0c1a15c54937bf599f75876d049d43149439165d1bdc1d432cdb039d7",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c25212b9ddd8451f618f": {
+      "profileVersion": 1,
+      "poseId": "6b24c25212b9ddd8451f618f",
+      "imageFilename": "img_mxsjfg8a_693aca.png",
+      "imageSha256": "c38d4c0b8587f4ce5b87347e50840feb4a111b79458011b9eef87f3df44d9fdf",
+      "promptSha256": "df8b4cfbc87460366e2216e57fe99bacd6df6494e0f65bac567bf5b8b4936e1a",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c25812b9ddd8451f6198": {
+      "profileVersion": 1,
+      "poseId": "6b24c25812b9ddd8451f6198",
+      "imageFilename": "img_mxsjgdeb_0893c3.png",
+      "imageSha256": "192b922053eb184efce1391f9e28c1377c779f395a750515d46b385c203ff5b6",
+      "promptSha256": "be59347a546a39e5508b0a96f3c823694989b5e8aed3cd118f997ce831560955",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_to_face",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hand_to_face",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": "at_side",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_face",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "seated",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "pedestal"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c25f12b9ddd8451f619d": {
+      "profileVersion": 1,
+      "poseId": "6b24c25f12b9ddd8451f619d",
+      "imageFilename": "img_mxsjgi3x_e9a98b.png",
+      "imageSha256": "cbfe6e48d6544453025e1c8e13a9be5aec9d593a1764a200f6f3431047b05f97",
+      "promptSha256": "6ca9f49ec621815bfdf353284d2b85890b6c401c213a442573c3339bcd4fe518",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_to_face",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hand_to_face",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": "on_armrest",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_face",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "seated",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "chair"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c26612b9ddd8451f61a2": {
+      "profileVersion": 1,
+      "poseId": "6b24c26612b9ddd8451f61a2",
+      "imageFilename": "img_mxsjgnd9_f101a6.png",
+      "imageSha256": "37056cd811293bc356acd954b52c624ccc85e1a3bc445de196180553fd06c2f4",
+      "promptSha256": "4f562a2e1b6b279d3b80c4da225c5a1002b9a919e37dfa6cf45637aa7305f5de",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "at_hip_or_waist",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_hip_or_waist",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "walking",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c26d12b9ddd8451f61a7": {
+      "profileVersion": 1,
+      "poseId": "6b24c26d12b9ddd8451f61a7",
+      "imageFilename": "img_mxsjgtto_80ea01.png",
+      "imageSha256": "3f32b161bfcf0420478ec7900177da7d4d149bd24f91be3c25def68d871d2bca",
+      "promptSha256": "826dd8756ec298ae52214fda2559d04d01363e75050deaa3c2a9b70342694259",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "arms_crossed",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "arms_crossed",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c27a12b9ddd8451f61b1": {
+      "profileVersion": 1,
+      "poseId": "6b24c27a12b9ddd8451f61b1",
+      "imageFilename": "img_mxsjh3b5_28fa6a.png",
+      "imageSha256": "f6bc1a198e11bf6c818d87e66655742b2cd25f89e0eb9e9a1d317f2c15f9c43a",
+      "promptSha256": "566f2e45afa9916488b7fd6447572c67f153e42a51737b464ed0a80adf3630f2",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "checking_watch",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "checking_watch",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c28112b9ddd8451f61b6": {
+      "profileVersion": 1,
+      "poseId": "6b24c28112b9ddd8451f61b6",
+      "imageFilename": "img_mxsjh7yn_abc6e3.png",
+      "imageSha256": "cd942b46a323ec018747e80088adfd81d10d4025b4df821e62b0092c7ed174d7",
+      "promptSha256": "8159dc97b35240ac9969703b18067cc9491b193c5e9c505f0d6ff0834a9c3ff4",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "one_hand_in_pocket",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "one_hand_in_pocket",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c28a12b9ddd8451f61bb": {
+      "profileVersion": 1,
+      "poseId": "6b24c28a12b9ddd8451f61bb",
+      "imageFilename": "img_mxsjhezo_e73357.png",
+      "imageSha256": "9cffa6cefa0aec3cdf88bf31ffd8f126daeddb4932cecdb2f421ca582e82873a",
+      "promptSha256": "f706dbbbd3e9a2a4714b352fdabd8d03f9eeb2952d956f9f047386148d4c72e2",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hands_on_knees",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hands_on_knees",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "seated",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "stool"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c29112b9ddd8451f61c0": {
+      "profileVersion": 1,
+      "poseId": "6b24c29112b9ddd8451f61c0",
+      "imageFilename": "img_mxsjhkpj_f6b8ff.png",
+      "imageSha256": "af49f33bb08d5c6dd2bd678540a3ac748107583a056ab615bdff5d84c85f0e70",
+      "promptSha256": "50b87f156d90259c1232298f1d884eacb4f00a63efefefe8748a14a65a36302f",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "carrying_prop",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "carrying_prop",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": "holding_prop",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_side",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "walking",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "bag"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c29712b9ddd8451f61c9": {
+      "profileVersion": 1,
+      "poseId": "6b24c29712b9ddd8451f61c9",
+      "imageFilename": "img_mxsjhqc5_29d2bd.png",
+      "imageSha256": "66c521bc036954e0bb4da71bb7324f0f0e8805398d2f35949ee59111e0f63c63",
+      "promptSha256": "17bc478ef08c5b359e711ed88747d24f7ae07bdd2f6911ff9231ffc49f333467",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "seated",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "bent_and_extended",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "platform"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c29f12b9ddd8451f61ce": {
+      "profileVersion": 1,
+      "poseId": "6b24c29f12b9ddd8451f61ce",
+      "imageFilename": "img_mxsjhvae_5e9b6a.png",
+      "imageSha256": "a9e30bdb7c209c8b4847385cc04c7a5f8b4a81b5f1b4268a988a28bd51e00efe",
+      "promptSha256": "2f2e1f48ce732cba7b298380024675cc1345fd3e84afb2d8da5b550d8cf83543",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2a512b9ddd8451f61d3": {
+      "profileVersion": 1,
+      "poseId": "6b24c2a512b9ddd8451f61d3",
+      "imageFilename": "img_mxsji140_99431c.png",
+      "imageSha256": "72634f8fbb06fc420628839fd8f3a6027ad1e8589aab47a4f1bf11e5a8d55078",
+      "promptSha256": "f3f8cbe55e7c2fdaf04b5c35cdb0d5ec7ad0dee04c3e7cafc046f1abba988192",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": "on_support",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_side",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "pedestal"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2ab12b9ddd8451f61d8": {
+      "profileVersion": 1,
+      "poseId": "6b24c2ab12b9ddd8451f61d8",
+      "imageFilename": "img_mxsji5fb_f5942e.png",
+      "imageSha256": "299e419f02f7cd59fb3cdcbbdff8d651644c2d58384a4402c2be69d2aa3a2178",
+      "promptSha256": "f1375b8e8f4a2c123e46237fca2e61c6ed22571a97b457544c1b32e323a94194",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "seated",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2ae12b9ddd8451f61de": {
+      "profileVersion": 1,
+      "poseId": "6b24c2ae12b9ddd8451f61de",
+      "imageFilename": "img_mxsji946_1e5f1f.png",
+      "imageSha256": "30731aaea6b65c3254f9a625a527ab9e51b5a7e6ca985616f9733e7d4f354aff",
+      "promptSha256": "515fc8d30e9f8c1091db8f48f597e2c32fbb21be0fedafc622e3b6b1599a3e87",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hands_on_knees",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hands_on_knees",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": "on_knee",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "on_knee",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "seated",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "chair"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2b112b9ddd8451f61e7": {
+      "profileVersion": 1,
+      "poseId": "6b24c2b112b9ddd8451f61e7",
+      "imageFilename": "img_mxsjibh0_3ddaa0.png",
+      "imageSha256": "fc48982e19a3dacbc0c1e79fd66fbe4c48d5efe086a11ea69d35dbe9d2a7a65a",
+      "promptSha256": "f2241435cfcb86be470c429a6f3fc8f433450b5179a17b065307fc4135ffd3d0",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2b612b9ddd8451f61ec": {
+      "profileVersion": 1,
+      "poseId": "6b24c2b612b9ddd8451f61ec",
+      "imageFilename": "img_mxsjie4d_b98558.png",
+      "imageSha256": "b6ca460c4a2cafa7ca8719102be8a98131c3408241c0b3922e80b13679bbdf3a",
+      "promptSha256": "cf6a3cedfe0ee7024fb6842897a6cced6645461e87b00d7910a153252ef5b6d8",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_side",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "walking",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "legPosition": {
+        "value": "staggered_forward",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2bd12b9ddd8451f61f1": {
+      "profileVersion": 1,
+      "poseId": "6b24c2bd12b9ddd8451f61f1",
+      "imageFilename": "img_mxsjiiww_399ce9.png",
+      "imageSha256": "166a4dc9ce8b070c1b045fb59d831ac4be577bf03a75c8a8ead19bbf6a468a26",
+      "promptSha256": "bdbeee060c31d68701834c131557c4c7671b2c139696926f3d4fee6eaf13ab6a",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "side_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "waist_up",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2c612b9ddd8451f61f6": {
+      "profileVersion": 1,
+      "poseId": "6b24c2c612b9ddd8451f61f6",
+      "imageFilename": "img_mxsjipfl_186adf.png",
+      "imageSha256": "d097d1bbafc278655a5d4c6f427dfb72c0e525ba4f47f947655090eef8c8da20",
+      "promptSha256": "647ba799be46e64f3805193ee273d3636169a7613dc5513e549ec19155e24892",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "staggered_forward",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2cc12b9ddd8451f61fb": {
+      "profileVersion": 1,
+      "poseId": "6b24c2cc12b9ddd8451f61fb",
+      "imageFilename": "img_mxsjiv8r_74f577.png",
+      "imageSha256": "2a8efcb10656cc510f77c5a8f52d225ac7eacb1709b082580209da6a1c14ff56",
+      "promptSha256": "a74bae784b8acb2108893e5c202ecd1fc1477464ca1cfd1ab96add0a871a6d63",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "waist_up",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2d312b9ddd8451f6204": {
+      "profileVersion": 1,
+      "poseId": "6b24c2d312b9ddd8451f6204",
+      "imageFilename": "img_mxsjizxe_78cf5f.png",
+      "imageSha256": "50c9ea81b2667c58377f0322ce7989ea58eea3bb95295c66d43bd95710cc21e1",
+      "promptSha256": "259d758ce0e9ac4ce2d84dba9d9c5407d699ab4a4aedc2d74f6056ddfee79a5c",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "arms_crossed",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "arms_crossed",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "mid_thigh",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2d712b9ddd8451f6209": {
+      "profileVersion": 1,
+      "poseId": "6b24c2d712b9ddd8451f6209",
+      "imageFilename": "img_mxsjj44u_d51720.png",
+      "imageSha256": "9b754c1a6684381f43e09747da24c41f06eb66ad32758fe5b21c00313b523797",
+      "promptSha256": "adf6b84389d5ff9c5b22a46e2309385f4dab02df5143cdf90c6fd3497639d6de",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "leaning",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "wall"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2d912b9ddd8451f620e": {
+      "profileVersion": 1,
+      "poseId": "6b24c2d912b9ddd8451f620e",
+      "imageFilename": "img_mxsjj6i4_f5c574.png",
+      "imageSha256": "508da2f11431b5d41df14c908be62aea300911c6a534ebd17f598c19f482b5d8",
+      "promptSha256": "50b5e735076e4dc12190ae53b792e6342c1ccf4f6e38f3c9fd729df8bf598e86",
+      "confidenceLevel": "low",
+      "primarySemanticStyle": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "armGesture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2dd12b9ddd8451f6213": {
+      "profileVersion": 1,
+      "poseId": "6b24c2dd12b9ddd8451f6213",
+      "imageFilename": "img_mxsjj8no_c30568.png",
+      "imageSha256": "7e526f6cd4f574627eb5b4b939e71b0467e7fbf9493b5832af1de1d8d7d2de36",
+      "promptSha256": "1c70b57357c6579675e8d987e869472034d827be7a01d957da470d0542706f2a",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "walking",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2e012b9ddd8451f6218": {
+      "profileVersion": 1,
+      "poseId": "6b24c2e012b9ddd8451f6218",
+      "imageFilename": "img_mxsjjbbc_e0a16a.png",
+      "imageSha256": "faf055939305d440d95c7e2347ff007eb4338a893fa103c87a259141a6b4e9b3",
+      "promptSha256": "8130e8f7f2f61a5db2acbdbd78ab70fc4f9eaacc1bbe9942c9ff3e34a50b9612",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "at_hip_or_waist",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_hip_or_waist",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2e312b9ddd8451f621d": {
+      "profileVersion": 1,
+      "poseId": "6b24c2e312b9ddd8451f621d",
+      "imageFilename": "img_mxsjjdte_1e6e19.png",
+      "imageSha256": "996011bdb4624fbd0ccb5c998c5955644f921014fa80bede277838427503b70f",
+      "promptSha256": "14eed0695aa533639f8bfbafad7e3ffd0fc393dcca69a1443d97f8b8fd0f4bc5",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2e512b9ddd8451f6222": {
+      "profileVersion": 1,
+      "poseId": "6b24c2e512b9ddd8451f6222",
+      "imageFilename": "img_mxsjjftd_04662d.png",
+      "imageSha256": "6465e21482c7b836ae9bb73c74beeb3fd4eb2ff5cdfedd626ac01e6ad8dd96af",
+      "promptSha256": "007e9973d302aaa89244d7944019ddd3bab293d1f1e4fa643c2adbc91c0da1fe",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_to_face",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hand_to_face",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2e812b9ddd8451f6227": {
+      "profileVersion": 1,
+      "poseId": "6b24c2e812b9ddd8451f6227",
+      "imageFilename": "img_mxsjjhte_2b4fc4.png",
+      "imageSha256": "00fed8166e4eb9acc1ed57f97658ec35c4d37d2452c456d0ddf681e10f904011",
+      "promptSha256": "a21571ac1e798f6de843c9d70e1f2a31f1311dfb43930663c251036b4cae4f67",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hands_clasped",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_clasped",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c2eb12b9ddd8451f622d": {
+      "profileVersion": 1,
+      "poseId": "6b24c2eb12b9ddd8451f622d",
+      "imageFilename": "img_mxsjjk7p_da440d.png",
+      "imageSha256": "dff7d9ba11459835b288be24728443ef79567d508c4c9325d19e2fa7b421a5de",
+      "promptSha256": "82c44c3a6e297f4be40b2e1e38329bf762fdd13b3fe6d7e56a3439eeba3a0e71",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2f112b9ddd8451f6236": {
+      "profileVersion": 1,
+      "poseId": "6b24c2f112b9ddd8451f6236",
+      "imageFilename": "img_mxsjjmzy_1997c7.png",
+      "imageSha256": "d2ebe6d3b9b2b5511f7f8799e566745f9af77cb707d234a81d804fd88cc70556",
+      "promptSha256": "322872c243ce812f03fd055f88bda4048cbcd1fec0296c27922ca85aeafa071d",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "at_hip_or_waist",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_side",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2f712b9ddd8451f623b": {
+      "profileVersion": 1,
+      "poseId": "6b24c2f712b9ddd8451f623b",
+      "imageFilename": "img_mxsjjs0u_cac9a4.png",
+      "imageSha256": "443197dbae3777005a5ce4533d54397c69b7f6f1e6c5ef4b56750fabedb5338d",
+      "promptSha256": "414e0c435a55fd280f1a12edc2123e2c9554f6a1341283eadae1ffb74b3b038e",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": "holding_drape",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "rightHandPlacement": {
+        "value": "at_hip_or_waist",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "bodyOrientation": {
+        "value": "side_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24c2fe12b9ddd8451f6240": {
+      "profileVersion": 1,
+      "poseId": "6b24c2fe12b9ddd8451f6240",
+      "imageFilename": "img_mxsjjwqm_eb9f23.png",
+      "imageSha256": "c80ed632602f3cc75b4ad1695874970897aee5dde93cb647fdfddfc25f798410",
+      "promptSha256": "6394effdd54e54c21aab742ab6849be486d85a4cce20c868105e3e92e9bf5dfa",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hands_clasped",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_clasped",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c6391dc87adb55288ec0": {
+      "profileVersion": 1,
+      "poseId": "6b24c6391dc87adb55288ec0",
+      "imageFilename": "img_mxsk1njp_e77f91.png",
+      "imageSha256": "37056cd811293bc356acd954b52c624ccc85e1a3bc445de196180553fd06c2f4",
+      "promptSha256": "2de079fb7026034069fd8e54573cda1156c221a8e71d852a814e8af2fdaf03d4",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "walking",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "legPosition": {
+        "value": "staggered_forward",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "waist_up",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24c63f1dc87adb55288ec5": {
+      "profileVersion": 1,
+      "poseId": "6b24c63f1dc87adb55288ec5",
+      "imageFilename": "img_mxsk1sey_3b11e9.png",
+      "imageSha256": "72634f8fbb06fc420628839fd8f3a6027ad1e8589aab47a4f1bf11e5a8d55078",
+      "promptSha256": "0b16a19f67f6d1eb85ae4cb508e31516912de88efa9f7bc354ee0965ffb6e6ce",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "supporting_surface",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [
+          "pedestal"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24f8129a57c513ff498867": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff498867",
+      "imageFilename": "img_mxsrlhzi_c2d03e.png",
+      "imageSha256": "2e5e60aeedf1c6ca73753c97f534ff4fa78d55ea015b46dc7b3b27332150f60c",
+      "promptSha256": "f00405bc004eb3535a7fd50ce484bbf380e5569026e875c80e92dd3d4d8c53c1",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "handling_drape",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [
+          "drape"
+        ],
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      }
+    },
+    "6b24f8129a57c513ff498868": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff498868",
+      "imageFilename": "img_mxsrli0p_b4d73e.png",
+      "imageSha256": "320a3033ce80211dfcccc36c1eed97e61ec37ebdffdfc89b0916ec48c8522de5",
+      "promptSha256": "79e5c67eb5dfada91b41191a93f1a613dfaad869725964a3e8c1951235f6e18f",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff498869": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff498869",
+      "imageFilename": "img_mxsrli1d_c47717.png",
+      "imageSha256": "b99303a0b713fdae2e249f908b81e6bc27a88e799d2d450d041821469f3eeb19",
+      "promptSha256": "7ad287931dd955189656432ce65be451c760037e284a221a6547167c8bc5aaab",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff49886d": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff49886d",
+      "imageFilename": "img_mxsrlu5m_533fa1.png",
+      "imageSha256": "e8ad02233f693f400c89bd3e7b8795c991217a427d63c56ff5f5c916d802664c",
+      "promptSha256": "e3317e8514feec10355cac705f0287f895936e794169394efdceabe1e9ec3642",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_in_pockets",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff49886e": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff49886e",
+      "imageFilename": "img_mxsrlu65_988e2c.png",
+      "imageSha256": "93d9e87f200ae3f826e4419f2c0075aa7dac99609a0e2ac931f0bc6d5faa6e4a",
+      "promptSha256": "0605f3ec06beab29b12219d9fcbe5939636e46add0e4497645719b2decd97fba",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "garment_adjustment",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "garment_adjustment",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff49886c": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff49886c",
+      "imageFilename": "img_mxsrli56_914c2a.png",
+      "imageSha256": "0b8f8217e73306140f848ed50f5d03462a151cf51f34f9df99c09dfbb7fb34e4",
+      "promptSha256": "1389bbb3730e2519126d72e41672905a183dffab7100d91c95a6bb147f21c259",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "arm_across_waist",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "arm_across_waist",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff49886f": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff49886f",
+      "imageFilename": "img_mxsrlu6z_317d2c.png",
+      "imageSha256": "464693b15f045d8bc5c72b0edbe93d22709454efc70a6cd87eade44b3125b308",
+      "promptSha256": "9168581ae295fcaf96ae00fbb4154ac02dee118eb5954b3d0131e90c2827a440",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "garment_adjustment",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "garment_adjustment",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff49886a": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff49886a",
+      "imageFilename": "img_mxsrli2d_e6a707.png",
+      "imageSha256": "2b431b25ba1d2a57643f67a67d751a71c9f89dc47779a9a526b80ed410fd8da5",
+      "promptSha256": "a6b09b1c868f472764d2429ee71aa2e524f1946b38143c05b03e4a76038e650a",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff498872": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff498872",
+      "imageFilename": "img_mxsrlu8r_42606d.png",
+      "imageSha256": "8a59f919c4a1a64c9a69c3402be37fab969bc0d2582f027fbb1a34930bfff3aa",
+      "promptSha256": "3c15981742fe1db67a9bced097d3b6bb4d49ca5063bfac511192da8c5ccad96e",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_near_waist",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hand_near_waist",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff498870": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff498870",
+      "imageFilename": "img_mxsrlu7o_6a4ef9.png",
+      "imageSha256": "69b9dbd9beb7c760c5ef34cce593384528e1a941eb6975cc783c4f1fd8dc2c12",
+      "promptSha256": "827b9d244fc9fe6b98b43f8c2fa21ae4f4768d45de64d0808f7906e59bd63165",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_near_pocket",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hand_near_pocket",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff498871": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff498871",
+      "imageFilename": "img_mxsrlu88_b0cf00.png",
+      "imageSha256": "3e6676fce38cecb68229d3d82859cd364852b09bf34659d982c376481ef2592b",
+      "promptSha256": "7db8d4e1c7dcd376ae9dd61f4b69f25dc7f987087aa5171e09388a9013c55104",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "staggered_forward",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f8129a57c513ff49886b": {
+      "profileVersion": 1,
+      "poseId": "6b24f8129a57c513ff49886b",
+      "imageFilename": "img_mxsrli48_c3e23b.png",
+      "imageSha256": "5d845fc70a4027ce5949259cca325c6302f5da8f8c5537d60ef488dba26eb8e0",
+      "promptSha256": "22a108b681564b10f1e995cd0592368033a4b1c9f5afd356fae1e21c9f13e089",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f92b3b9636c0a7300253": {
+      "profileVersion": 1,
+      "poseId": "6b24f92b3b9636c0a7300253",
+      "imageFilename": "img_mxsrshzc_09b443.png",
+      "imageSha256": "ae83d422dbb25bde7243f30fe93e914f747ff83740cb4fd45f65bfae7a034adb",
+      "promptSha256": "a3e5ddfbd075c4e6dc686524236d5ca5f09f1360a5715b6e11752ec1f2ebab14",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "arms_down",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f92b3b9636c0a7300254": {
+      "profileVersion": 1,
+      "poseId": "6b24f92b3b9636c0a7300254",
+      "imageFilename": "img_mxsrsi07_493e03.png",
+      "imageSha256": "6d7f3d33029e54088fda1c8a0b6bdfeeef115575a0233c48569e60724098ee7d",
+      "promptSha256": "4fc20efc8f05f2f339a6d5cb8d40033a223ecd2d7adb51dfdf7b12474f5210d7",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_near_pocket",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "hand_near_pocket",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f92b3b9636c0a7300256": {
+      "profileVersion": 1,
+      "poseId": "6b24f92b3b9636c0a7300256",
+      "imageFilename": "img_mxsrsi27_2fd211.png",
+      "imageSha256": "9560a62b6b92f3a3e41b22d89513c95fd75f8f877806699af5685a00b941377a",
+      "promptSha256": "03d2daef4c888dd75974379ab16c94f8c9c636c42fbd4e22fb7ad1801218891b",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "posture": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "legPosition": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f92b3b9636c0a7300257": {
+      "profileVersion": 1,
+      "poseId": "6b24f92b3b9636c0a7300257",
+      "imageFilename": "img_mxsrsi2q_9b4b0b.png",
+      "imageSha256": "0d87b71804c90d332d52a07577ff7a4360f3706b77b0c9a2c6710d85d7904373",
+      "promptSha256": "131ab72514dae185f16a7bfd2f8c6cec52ce6c7fdd999cbd225317bb6879beb8",
+      "confidenceLevel": "medium",
+      "primarySemanticStyle": {
+        "value": "garment_adjustment",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "armGesture": {
+        "value": "garment_adjustment",
+        "evidenceSource": "image_confirmed",
+        "confidence": "medium"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24f92b3b9636c0a7300255": {
+      "profileVersion": 1,
+      "poseId": "6b24f92b3b9636c0a7300255",
+      "imageFilename": "img_mxsrsi15_1e48b9.png",
+      "imageSha256": "73a2c6e027a3ac7b4226f19a2b7f333c7fbf351a3937a5afa99612c3798fa323",
+      "promptSha256": "c203b06dacad6e9f6a9f507e53c65b24e060d143baa75cf529550da745bd7d7a",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24faf202ccd9c6468cabb2": {
+      "profileVersion": 1,
+      "poseId": "6b24faf202ccd9c6468cabb2",
+      "imageFilename": "img_mxss2e93_762eeb.png",
+      "imageSha256": "397232ad7984036954e2eeb208da6d3ee633f095e8ac0cf1ee562d0253522723",
+      "promptSha256": "5b037de7baf55b415a974fa676a2c725c33756633169a1a2519cb52ca287f2a3",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hand_at_hip",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "three_quarter",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "not_crossed",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    },
+    "6b24faf202ccd9c6468cabb3": {
+      "profileVersion": 1,
+      "poseId": "6b24faf202ccd9c6468cabb3",
+      "imageFilename": "img_mxss2e9z_5f2dbf.png",
+      "imageSha256": "dd23ade8ae608076c6c2e889ca286c05ec612356ae77c1a4838524a5f20f9048",
+      "promptSha256": "6056d8b8bef612ff3cd96e70d8d04aacacc61d696122e3acc87feaf72db13a7b",
+      "confidenceLevel": "high",
+      "primarySemanticStyle": {
+        "value": "hands_clasped",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "armGesture": {
+        "value": "hands_clasped",
+        "evidenceSource": "image_confirmed",
+        "confidence": "high"
+      },
+      "leftHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "rightHandPlacement": {
+        "value": null,
+        "evidenceSource": "unknown",
+        "confidence": "unknown"
+      },
+      "bodyOrientation": {
+        "value": "front_facing",
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      },
+      "posture": {
+        "value": "standing",
+        "evidenceSource": "prompt_only",
+        "confidence": "medium"
+      },
+      "legPosition": {
+        "value": "crossed_legs",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "framing": {
+        "value": "full_body",
+        "evidenceSource": "landmark_supported",
+        "confidence": "medium"
+      },
+      "requiredProps": {
+        "value": [],
+        "evidenceSource": "prompt_only",
+        "confidence": "low"
+      }
+    }
+  }
+}

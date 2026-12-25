@@ -1,4 +1,6 @@
 const fs = require('fs/promises');
+const path = require('path');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const axios = require('axios');
 const Pose = require('./pose.model');
@@ -11,6 +13,8 @@ const { PYTHON_TRYON_URL, POSE_MANAGEMENT_API_KEY } = require('../../../config/e
 const upload = require('../../../middlewares/upload.middleware');
 const redisConfig = require('../../../config/redis.config');
 const poseGeometryFamilies = require('./poseGeometryFamilies.json');
+const poseSemanticProfiles = require('./poseSemanticProfiles.json');
+const poseImageHashCache = new Map();
 
 const userPoseSelectionQueues = new Map();
 const attachPoseGeometry = (pose) => {
@@ -19,6 +23,25 @@ const attachPoseGeometry = (pose) => {
     return { ...pose, geometryFamilyId: null, geometryConfidence: null, geometryStatus: 'unknown' };
   }
   return { ...pose, ...measured };
+};
+
+const getPoseImageSha256 = async (imageFilename) => {
+  const filename = String(imageFilename || '');
+  if (!filename || path.basename(filename) !== filename) return null;
+  const imagePath = path.resolve(upload.UPLOAD_DIR, filename);
+  if (!imagePath.startsWith(`${path.resolve(upload.UPLOAD_DIR)}${path.sep}`)) return null;
+  try {
+    const stats = await fs.stat(imagePath);
+    const fileVersion = `${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
+    const cached = poseImageHashCache.get(filename);
+    if (cached?.fileVersion === fileVersion) return cached.sha256;
+    const sha256 = crypto.createHash('sha256').update(await fs.readFile(imagePath)).digest('hex');
+    poseImageHashCache.set(filename, { fileVersion, sha256 });
+    return sha256;
+  } catch (err) {
+    poseImageHashCache.delete(filename);
+    return null;
+  }
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,6 +150,7 @@ const {
   inferUnambiguousGender,
   inferPoseMetadata,
   buildCandidatePools,
+  attachPoseSemantics,
   selectDeterministicHybridPose,
 } = require('./adminPoseSelection.helpers');
 
@@ -542,10 +566,32 @@ const chooseForOutfit = async ({
     minExpandedThreshold: 3,
   });
 
+  const semanticValidationIds = new Set([
+    ...pools.combinedCandidates.map((pose) => String(pose._id)),
+    ...recentUserPoseIds,
+  ]);
+  const semanticPoseById = new Map();
+  await Promise.all([...semanticValidationIds].map(async (poseId) => {
+    const candidate = allPoses.find((pose) => String(pose._id) === poseId);
+    if (!candidate) return;
+    const profile = poseSemanticProfiles.profiles[poseId];
+    const currentImageSha256 = profile ? await getPoseImageSha256(candidate.imageFilename) : null;
+    semanticPoseById.set(poseId, attachPoseSemantics(candidate, profile, currentImageSha256));
+  }));
+  const enrichPool = (poses) => poses.map((pose) => semanticPoseById.get(String(pose._id)) || attachPoseSemantics(pose, null, null));
+  const combinedCandidates = enrichPool(pools.combinedCandidates);
+  const primaryCandidates = enrichPool(pools.primaryCandidates);
+  const recentUserSemanticStyles = recentUserPoseIds
+    .slice(0, 5)
+    .map((poseId) => semanticPoseById.get(String(poseId)))
+    .filter((pose) => pose?.semanticStyleVerified)
+    .map((pose) => pose.semanticStyleId);
+
   const { pose, meta } = selectDeterministicHybridPose({
-    primaryCandidates: pools.primaryCandidates,
-    combinedCandidates: pools.combinedCandidates,
+    primaryCandidates,
+    combinedCandidates,
     recentUserPoseIds,
+    recentUserSemanticStyles,
     existingPoseId,
   });
   if (!pose) return null;

@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+
 const DRAPE_SENSITIVE_SLUGS = new Set(['saree', 'lehenga']);
 
 const EXPANSION_MAP = {
@@ -225,10 +227,52 @@ const buildCandidatePools = ({
   };
 };
 
+const VERIFIED_SEMANTIC_EVIDENCE = new Set(['image_confirmed', 'landmark_supported']);
+const VERIFIED_SEMANTIC_CONFIDENCE = new Set(['high', 'medium']);
+
+const hashPosePrompt = (prompt) => crypto.createHash('sha256').update(String(prompt || '').trim()).digest('hex');
+
+const attachPoseSemantics = (pose, profile, currentImageSha256) => {
+  const current = Boolean(
+    profile
+    && profile.profileVersion === 1
+    && profile.poseId === String(pose._id)
+    && profile.imageFilename === pose.imageFilename
+    && profile.imageSha256
+    && profile.imageSha256 === currentImageSha256
+    && profile.promptSha256 === hashPosePrompt(pose.prompt)
+  );
+  if (!current) {
+    return {
+      ...pose,
+      semanticProfileStatus: profile ? 'stale_or_unavailable' : 'missing',
+      semanticProfileConfidence: 'unknown',
+      semanticStyleId: null,
+      semanticStyleVerified: false,
+    };
+  }
+
+  const style = profile.primarySemanticStyle || {};
+  const semanticStyleVerified = Boolean(
+    style.value
+    && VERIFIED_SEMANTIC_EVIDENCE.has(style.evidenceSource)
+    && VERIFIED_SEMANTIC_CONFIDENCE.has(style.confidence)
+  );
+  return {
+    ...pose,
+    semanticProfileStatus: 'current',
+    semanticProfileConfidence: style.confidence || 'unknown',
+    semanticStyleId: semanticStyleVerified ? style.value : null,
+    semanticStyleVerified,
+    semanticProfile: profile,
+  };
+};
+
 const selectDeterministicHybridPose = ({
   primaryCandidates = [],
   combinedCandidates = [],
   recentUserPoseIds = [],
+  recentUserSemanticStyles = [],
   existingPoseId = null,
 } = {}) => {
   const startMs = Date.now();
@@ -242,6 +286,11 @@ const selectDeterministicHybridPose = ({
   const recentGeometryFamilies = new Set(recentUserPoseIds
     .map((id) => familyByPoseId.get(String(id)))
     .filter(Boolean));
+  const recentSemanticStyles = [...new Set((recentUserSemanticStyles || []).filter((style) => typeof style === 'string' && style))];
+  const recentSemanticSet = new Set(recentSemanticStyles);
+  const knownSemanticStyles = new Set(combinedCandidates
+    .filter((pose) => pose.semanticStyleVerified && pose.semanticStyleId)
+    .map((pose) => pose.semanticStyleId));
   const familySizes = new Map();
   for (const pose of combinedCandidates) {
     if (pose.geometryStatus === 'measured' && pose.geometryFamilyId) {
@@ -259,6 +308,15 @@ const selectDeterministicHybridPose = ({
     geometryDiversityApplied,
     geometryRepeat: Boolean(pose?.geometryFamilyId && recentGeometryFamilies.has(String(pose.geometryFamilyId))),
   });
+  const semanticMeta = (pose, semanticDiversityApplied = false, fallbackReason = '') => ({
+    semanticStyleId: pose?.semanticStyleVerified ? pose.semanticStyleId : null,
+    semanticProfileConfidence: pose?.semanticProfileConfidence || 'unknown',
+    compatibleSemanticStyleCount: knownSemanticStyles.size,
+    recentlyUsedSemanticStyles: recentSemanticStyles.slice(0, 5),
+    semanticRepeat: pose?.semanticStyleVerified ? recentSemanticSet.has(pose.semanticStyleId) : null,
+    semanticDiversityApplied,
+    fallbackReason,
+  });
 
   // 1. Preserve pose on idempotent retry if still valid
   if (existingPoseId) {
@@ -274,6 +332,7 @@ const selectDeterministicHybridPose = ({
           candidatePoolSize: combinedCandidates.length,
           recentExcludedCount: 0,
           ...geometryMeta(match),
+          ...semanticMeta(match),
           selectionMs: Date.now() - startMs,
         },
       };
@@ -291,6 +350,7 @@ const selectDeterministicHybridPose = ({
         candidatePoolSize: 0,
         recentExcludedCount: 0,
         ...geometryMeta(null),
+        ...semanticMeta(null, false, 'No compatible pose candidate was available.'),
         selectionMs: Date.now() - startMs,
       },
     };
@@ -314,6 +374,7 @@ const selectDeterministicHybridPose = ({
         candidatePoolSize: combinedCandidates.length,
         recentExcludedCount: 0,
         ...geometryMeta(fixedAny),
+        ...semanticMeta(fixedAny),
         selectionMs: Date.now() - startMs,
       },
     };
@@ -331,22 +392,37 @@ const selectDeterministicHybridPose = ({
         candidatePoolSize: 1,
         recentExcludedCount: 0,
         ...geometryMeta(combinedCandidates[0]),
+        ...semanticMeta(combinedCandidates[0], false, knownSemanticStyles.size ? 'Only one compatible pose was available.' : 'Only one compatible pose was available; no verified semantic style was available.'),
         selectionMs: Date.now() - startMs,
       },
     };
   }
 
-  // 4. Prefer a verified family not present in recent history before applying pose-ID recency.
-  const differentFamilyCandidates = combinedCandidates.filter((pose) =>
+  // 4. Prefer a verified semantic style not present in recent history.
+  const freshSemanticCandidates = combinedCandidates.filter((pose) =>
+    pose.semanticStyleVerified && pose.semanticStyleId && !recentSemanticSet.has(pose.semanticStyleId)
+  );
+  const semanticPool = recentSemanticStyles.length && freshSemanticCandidates.length
+    ? freshSemanticCandidates
+    : combinedCandidates;
+  const semanticDiversityApplied = recentSemanticStyles.length > 0 && freshSemanticCandidates.length > 0;
+  const semanticFallbackReason = !knownSemanticStyles.size
+    ? 'No compatible pose has a current verified semantic profile.'
+    : (recentSemanticStyles.length && !freshSemanticCandidates.length
+      ? 'All compatible verified semantic styles were recently used; using geometry and LRU fallback.'
+      : '');
+
+  // 5. Then prefer a verified geometry family not present in recent history.
+  const differentFamilyCandidates = semanticPool.filter((pose) =>
     pose.geometryStatus === 'measured' && pose.geometryFamilyId
     && !recentGeometryFamilies.has(String(pose.geometryFamilyId))
   );
   const geometryPool = recentGeometryFamilies.size && differentFamilyCandidates.length
     ? differentFamilyCandidates
-    : combinedCandidates;
+    : semanticPool;
   const geometryDiversityApplied = differentFamilyCandidates.length > 0 && recentGeometryFamilies.size > 0;
 
-  // 5. Cap recent exclusions strictly below pool size so immediately previous pose is NEVER repeated
+  // 6. Cap recent exclusions strictly below pool size so immediately previous pose is NEVER repeated
   const normalizedRecent = recentUserPoseIds.map(String);
   const candidateIdSet = new Set(geometryPool.map((p) => String(p._id)));
   const relevantRecent = [];
@@ -358,7 +434,7 @@ const selectDeterministicHybridPose = ({
   const filtered = geometryPool.filter((p) => !excludedSet.has(String(p._id)));
   const poolToScore = filtered.length ? filtered : geometryPool;
 
-  // Compute user-specific usage counts & most-recent index across all history
+  // 7. Compute user-specific usage counts & most-recent index across all history
   const userUseCount = new Map();
   const userLastRank = new Map();
   normalizedRecent.forEach((id, idx) => {
@@ -366,7 +442,7 @@ const selectDeterministicHybridPose = ({
     if (!userLastRank.has(id)) userLastRank.set(id, idx); // lower index = more recent
   });
 
-  // Deterministic LRU + priority sort
+  // 8. Deterministic LRU + priority sort
   const scored = [...poolToScore].sort((a, b) => {
     const aid = String(a._id);
     const bid = String(b._id);
@@ -406,11 +482,16 @@ const selectDeterministicHybridPose = ({
       recentExcludedCount: excludedSet.size,
       usedSavedPosePrompt: Boolean(chosen?.prompt),
       ...geometryMeta(chosen, geometryDiversityApplied),
-      reason: geometryDiversityApplied
-        ? 'Chose a different compatible geometry family, then applied per-user history and least-recently-used ordering.'
-        : (excludedSet.size > 0
+      ...semanticMeta(chosen, semanticDiversityApplied, semanticFallbackReason),
+      reason: semanticDiversityApplied && geometryDiversityApplied
+        ? 'Chose a verified semantic style and a different compatible geometry family, then applied per-user history and least-recently-used ordering.'
+        : (semanticDiversityApplied
+          ? 'Chose a verified semantic style not recently used by this user, then applied geometry and least-recently-used ordering.'
+          : (geometryDiversityApplied
+            ? 'Chose a different compatible geometry family, then applied per-user history and least-recently-used ordering.'
+            : (excludedSet.size > 0
           ? `Excluded ${excludedSet.size} recent pose(s); picked LRU compatible candidate.`
-          : 'Picked least-recently-used compatible candidate.'),
+              : 'Picked least-recently-used compatible candidate.'))),
       selectionMs: Date.now() - startMs,
     },
   };
@@ -426,5 +507,7 @@ module.exports = {
   isPoseCompatibleWithOutfit,
   expandCompatibleCategorySlugs,
   buildCandidatePools,
+  hashPosePrompt,
+  attachPoseSemantics,
   selectDeterministicHybridPose,
 };
